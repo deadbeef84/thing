@@ -14,6 +14,10 @@ export function firstValueFrom(fnOrThing) {
         reject(e)
         queueMicrotask(() => dispose())
       },
+      complete: () => {
+        reject(new Error('Observable completed without emitting a value'))
+        queueMicrotask(() => dispose())
+      }
     })
   })
 }
