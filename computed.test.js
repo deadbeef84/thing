@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { Thing, computed, observe } from './index.js'
+
+test('the README graph emits only settled values for each update', (t) => {
+  const price = new Thing(100)
+  const quantity = new Thing(2)
+  const discount = new Thing(0.1)
+  const subtotal = computed(() => price.value * quantity.value)
+  const total = computed(() => subtotal.value * (1 - discount.value))
+  const seen = []
+  t.after(observe(() => [subtotal.value, total.value], (value) => seen.push(value)))
+  seen.length = 0
+
+  quantity.next(3)
+  discount.next(0.2)
+  price.next(200)
+
+  assert.deepEqual(seen, [[300, 270], [300, 240], [600, 480]])
+})
+
+for (const reversed of [false, true]) {
+  test(`a validating diamond computation stays subscribed (reversed: ${reversed})`, (t) => {
+    const source = new Thing(1)
+    const left = computed(() => source.value * 2)
+    const middle = computed(() => source.value * 3)
+    const right = computed(() => middle.value * 2)
+    const checked = computed(() => {
+      const [a, b] = reversed
+        ? [right.value / 3, left.value]
+        : [left.value, right.value / 3]
+      assert.equal(a, b, 'both branches must reflect the same source value')
+      return a
+    })
+    const seen = []
+    const errors = []
+    t.after(observe(checked, {
+      next: (value) => seen.push(value),
+      error: (error) => errors.push(error),
+    }))
+    seen.length = 0
+
+    source.next(2)
+    source.next(3)
+
+    assert.deepEqual(errors, [])
+    assert.deepEqual(seen, [4, 6])
+  })
+}
+
+test('consumers reading a source and its computation see a consistent pair', (t) => {
+  const source = new Thing(1)
+  const doubled = computed(() => source.value * 2)
+  const seen = []
+  t.after(observe(() => {
+    const value = source.value
+    assert.equal(doubled.value, value * 2)
+    return value
+  }, (value) => seen.push(value)))
+  seen.length = 0
+
+  source.next(2)
+  source.next(3)
+
+  assert.deepEqual(seen, [2, 3])
+})
+
+test('new computed dependencies are refreshed before a conditional read', (t) => {
+  const source = new Thing(0)
+  const branch = computed(() => source.value * 2)
+  const checked = computed(() => {
+    const value = source.value
+    if (value > 0) {
+      assert.equal(branch.value, value * 2)
+    }
+    return value
+  })
+  const seen = []
+  const errors = []
+  // Register checked first so it runs before branch when the condition changes.
+  t.after(observe(checked, {
+    next: (value) => seen.push(value),
+    error: (error) => errors.push(error),
+  }))
+  t.after(observe(branch, () => {}))
+  seen.length = 0
+
+  source.next(1)
+  source.next(2)
+
+  assert.deepEqual(errors, [])
+  assert.deepEqual(seen, [1, 2])
+})
+
+test('observer writes settle computations before the next consumer runs', (t) => {
+  const source = new Thing(0)
+  const doubled = computed(() => source.value * 2)
+  t.after(observe(source, (value) => {
+    if (value === 1) {
+      source.next(2)
+    }
+  }))
+  const seen = []
+  t.after(observe(() => [source.value, doubled.value], (value) => seen.push(value)))
+  seen.length = 0
+
+  source.next(1)
+
+  assert.deepEqual(seen, [[2, 4]])
+})
+
+test('disposing a queued consumer prevents its notification and releases sources', (t) => {
+  let cleanups = 0
+  const source = new Thing(0, () => () => cleanups++)
+  const doubled = computed(() => source.value * 2)
+  let disposeOther
+  const disposeFirst = observe(source, (value) => {
+    if (value === 1) {
+      disposeOther()
+    }
+  })
+  t.after(disposeFirst)
+  const seen = []
+  disposeOther = observe(doubled, (value) => seen.push(value))
+  t.after(disposeOther)
+  seen.length = 0
+
+  source.next(1)
+  disposeFirst()
+
+  assert.deepEqual(seen, [])
+  assert.equal(cleanups, 1)
+})
+
+test('a throwing consumer does not prevent propagation or poison later updates', (t) => {
+  const source = new Thing(0)
+  const doubled = computed(() => source.value * 2)
+  const error = new Error('consumer failed')
+  t.after(observe(source, (value) => {
+    if (value === 1) {
+      throw error
+    }
+  }))
+  const seen = []
+  t.after(observe(doubled, (value) => seen.push(value)))
+  seen.length = 0
+
+  assert.throws(() => source.next(1), (caught) => caught === error)
+  source.next(2)
+
+  assert.deepEqual(seen, [2, 4])
+})
+
+for (const terminal of ['complete', 'error']) {
+  test(`a suspended diamond resumes and propagates ${terminal}`, (t) => {
+    const source = new Thing()
+    const left = computed(() => source.value * 2)
+    const right = computed(() => source.value * 3)
+    const checked = computed(() => {
+      const a = left.value
+      const b = right.value
+      assert.equal(a / 2, b / 3)
+      return a + b
+    })
+    const seen = []
+    const error = new Error('source failed')
+    t.after(observe(checked, {
+      next: (value) => seen.push(value),
+      error: (error) => seen.push(error),
+      complete: () => seen.push('done'),
+    }))
+
+    assert.deepEqual(seen, [])
+    source.next(1)
+    source.next(2)
+    source[terminal](error)
+    source.next(3)
+
+    assert.deepEqual(seen, [5, 10, terminal === 'error' ? error : 'done'])
+  })
+}
