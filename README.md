@@ -87,8 +87,11 @@ observe(
 );
 
 quantity.next(3);
-// recomputes subtotal and total automatically
+// logs: { subtotal: 300, total: 270 }
 ```
+
+Updates are synchronous. Computed dependencies settle before observers run, so
+observers reading several derived values see a consistent result.
 
 ## API
 

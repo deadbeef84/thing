@@ -1,13 +1,72 @@
 let tracked
 const listeners = new Set()
 const refCounts = new Map()
+const computations = new Map()
+const pendingComputations = new Set()
+const pendingObservers = new Set()
+let flushing = false
+
+function refreshComputation(listener, visited) {
+  if (!listener || !pendingComputations.size || visited?.has(listener)) {
+    return
+  }
+
+  visited ??= new Set()
+  visited.add(listener)
+  // Follow dependencies even when this computation is not pending yet: an
+  // upstream computation may still need to publish its updated value.
+  for (const thing of listener.tracked) {
+    refreshComputation(computations.get(thing), visited)
+  }
+  if (pendingComputations.delete(listener)) {
+    listener.callback()
+  }
+}
+
+function flushPending() {
+  if (flushing) {
+    return
+  }
+
+  flushing = true
+  let failed = false
+  let error
+  try {
+    while (pendingComputations.size || pendingObservers.size) {
+      try {
+        if (pendingComputations.size) {
+          refreshComputation(pendingComputations.values().next().value)
+        } else {
+          const listener = pendingObservers.values().next().value
+          pendingObservers.delete(listener)
+          listener.callback()
+        }
+      } catch (e) {
+        // One throwing consumer must not leave the rest of the graph stale.
+        if (!failed) {
+          failed = true
+          error = e
+        }
+      }
+    }
+  } finally {
+    flushing = false
+  }
+  if (failed) {
+    throw error
+  }
+}
 
 export function notifyChange(thing) {
   listeners.forEach((listener) => {
     if (listener.tracked.has(thing)) {
-      listener.callback()
+      const pending = listener.computedThing
+        ? pendingComputations
+        : pendingObservers
+      pending.add(listener)
     }
   })
+  flushPending()
 }
 
 export function reportObserved(thing, onBecomeObserved) {
@@ -78,6 +137,8 @@ export class Thing {
   }
 
   get value() {
+    // A computation can start reading a new dependency during an update.
+    refreshComputation(computations.get(this))
     if (!this._completed && !this._error) {
       reportObserved(this, this.onBecomeObserved)
     }
@@ -181,6 +242,10 @@ export class Thing {
 }
 
 export function observe(fnOrThing, observer) {
+  return createObservation(fnOrThing, observer)
+}
+
+function createObservation(fnOrThing, observer, computedThing) {
   if (typeof observer === 'function') {
     observer = {
       next: observer,
@@ -193,6 +258,7 @@ export function observe(fnOrThing, observer) {
   let disposed = false
   let revision = 0
   const listener = {
+    computedThing,
     tracked: new Set(),
     callback: () => {
       if (disposed) {
@@ -229,7 +295,15 @@ export function observe(fnOrThing, observer) {
       }
 
       for (const activate of context.activate) {
-        activate()
+        // Synchronous sources must be able to deliver each value independently,
+        // including when they are activated by an observation already flushing.
+        const wasFlushing = flushing
+        flushing = false
+        try {
+          activate()
+        } finally {
+          flushing = wasFlushing
+        }
       }
       // Source activation can synchronously rerun or dispose this observation.
       if (disposed || revision !== currentRevision) {
@@ -260,6 +334,11 @@ export function observe(fnOrThing, observer) {
     }
     disposed = true
     listeners.delete(listener)
+    pendingComputations.delete(listener)
+    pendingObservers.delete(listener)
+    if (computedThing) {
+      computations.delete(computedThing)
+    }
     const prevTracked = listener.tracked
     listener.tracked = new Set()
     releaseObserved(prevTracked)
@@ -267,6 +346,9 @@ export function observe(fnOrThing, observer) {
 
   // trigger initial run to populate tracked things and subscribe to changes
   listeners.add(listener)
+  if (computedThing) {
+    computations.set(computedThing, listener)
+  }
   try {
     listener.callback()
   } catch (e) {
@@ -282,5 +364,5 @@ export function computed(fn) {
   try {
     value = fn()
   } catch {}
-  return new Thing(value, (thing) => observe(fn, thing))
+  return new Thing(value, (thing) => createObservation(fn, thing, thing))
 }
