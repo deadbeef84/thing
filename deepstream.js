@@ -23,6 +23,9 @@ ds.login(
 )
 
 function onUpdate(record, thing) {
+  if (record.state < thing.minState) {
+    return
+  }
   thing.next(record.data)
 }
 
@@ -41,6 +44,7 @@ export class Record extends Thing {
     })
 
     this.name = name
+    this.minState = state
   }
 
   get data() {
