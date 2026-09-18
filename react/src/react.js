@@ -41,8 +41,8 @@ export function useThingState(initialValue) {
 
 export function useValueAsThing(value) {
   const [thing] = React.useState(() => new Thing(value))
-  if (thing._value !== value) {
+  React.useEffect(() => {
     thing.next(value)
-  }
+  }, [value, thing])
   return thing
 }

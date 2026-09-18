@@ -1,6 +1,5 @@
 import React, { Suspense, use } from 'react'
 import './App.css'
-import { pipe, Thing } from '@deadbeef84/thing'
 import { getRecord } from '@deadbeef84/thing/deepstream.js'
 import { useThing, useThingState, useThingSuspend } from './react'
 import { debounce } from '@deadbeef84/thing/util.js'
