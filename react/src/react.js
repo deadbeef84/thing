@@ -1,23 +1,92 @@
 import React from 'react'
-import { computed, Thing } from '@deadbeef84/thing'
+import { kSuspended, observe, Thing } from '@deadbeef84/thing'
 import { pipe } from '@deadbeef84/thing/util.js'
 
-export function useComputed(thing, suspend) {
-  const [state, setState] = React.useState({
-    value: thing.isSuspended ? undefined : thing.value,
-    isLoading: thing.isSuspended,
-  })
-  React.useEffect(
-    () =>
-      thing.subscribe((value) => {
-        setState((x) => (x.value !== value ? { value, isLoading: false } : x))
-      }),
-    [thing],
+const kLoading = { status: 'loading' }
+
+function readSnapshot(thing) {
+  try {
+    return { status: 'value', value: thing.value }
+  } catch (e) {
+    return e === kSuspended ? kLoading : { status: 'error', error: e }
+  }
+}
+
+function sameSnapshot(a, b) {
+  return (
+    a.status === b.status &&
+    Object.is(a.value, b.value) &&
+    Object.is(a.error, b.error)
   )
-  if (suspend && thing.isSuspended) {
+}
+
+// An external store for useSyncExternalStore: the thing's current state as a
+// snapshot that keeps its identity until the state actually changes.
+function createStore(thing) {
+  let snapshot
+  return {
+    getSnapshot() {
+      snapshot ??= readSnapshot(thing)
+      return snapshot
+    },
+    subscribe(onChange) {
+      const update = () => {
+        const next = readSnapshot(thing)
+        if (!snapshot || !sameSnapshot(snapshot, next)) {
+          snapshot = next
+          onChange()
+        }
+      }
+      // Catch kSuspended inside the observed function, so the observer also
+      // runs when the thing suspends, not only when it has a value.
+      const dispose = observe(
+        () => {
+          try {
+            return thing.value
+          } catch (e) {
+            if (e === kSuspended) {
+              return kLoading
+            }
+            throw e
+          }
+        },
+        { next: update, error: update, complete: update },
+      )
+      return () => {
+        dispose()
+        // Unsubscribed, the cached snapshot would go stale.
+        snapshot = undefined
+      }
+    },
+  }
+}
+
+// Returns { value, isLoading }. While loading, value is the last loaded value
+// (also across a change of thing), so callers can keep showing it. Errors are
+// thrown during render, so an error boundary can handle them.
+export function useComputed(thing, suspend) {
+  const store = React.useMemo(() => createStore(thing), [thing])
+  const snapshot = React.useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    store.getSnapshot,
+  )
+  const lastValue = React.useRef(undefined)
+  const isLoading = snapshot.status === 'loading'
+  const value = isLoading ? lastValue.current : snapshot.value
+  React.useEffect(() => {
+    if (!isLoading) {
+      lastValue.current = value
+    }
+  }, [isLoading, value])
+
+  if (snapshot.status === 'error') {
+    throw snapshot.error
+  }
+  if (suspend && isLoading) {
     React.use(thing.promise)
   }
-  return state
+  return React.useMemo(() => ({ value, isLoading }), [value, isLoading])
 }
 
 export function useExpression(...things) {
