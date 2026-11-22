@@ -44,6 +44,61 @@ test('an operator can emit and complete in the same callback', (t) => {
   assert.deepEqual(seen, [42, 'done'])
 })
 
+test('an operator disposes its observer once when its output completes', (t) => {
+  const source = new Thing<number>()
+  let disposed = 0
+  const output = pipe(source, operator<number, number>((destination) => ({
+    next: destination,
+    [Symbol.dispose]: () => disposed++,
+  })))
+  const seen: unknown[] = []
+  const unsubscribe = output.subscribe({
+    next: (value) => seen.push(value),
+    complete: () => seen.push('done'),
+  })
+  t.after(unsubscribe)
+
+  source.next(1)
+  source.complete()
+  unsubscribe()
+
+  assert.deepEqual(seen, [1, 'done'], 'a missing complete handler forwards completion')
+  assert.equal(disposed, 1)
+})
+
+test('an operator disposes its observer when its last observer leaves', (t) => {
+  const source = new Thing(1)
+  let disposed = 0
+  const output = pipe(source, operator<number, number>((destination) => ({
+    next: destination,
+    [Symbol.dispose]: () => disposed++,
+  })))
+  const unsubscribe = output.subscribe(() => {})
+  t.after(unsubscribe)
+
+  assert.equal(disposed, 0)
+  unsubscribe()
+  assert.equal(disposed, 1)
+})
+
+test('a stale operator destination cannot publish into a new subscription', (t) => {
+  const source = new Thing('initial')
+  const destinations: Array<(value: string) => void> = []
+  const output = pipe(source, operator<string, string>((destination) => {
+    destinations.push(destination)
+    return destination
+  }))
+  const unsubscribe = output.subscribe(() => {})
+  t.after(unsubscribe)
+  unsubscribe()
+
+  const seen: unknown[] = []
+  t.after(output.subscribe((value) => seen.push(value)))
+  destinations[0]('stale')
+
+  assert.deepEqual(seen, ['initial'])
+})
+
 test('firstValueFrom rejects an empty completed source', { timeout: 1000 }, async () => {
   await assert.rejects(firstValueFrom(fromRx(EMPTY)), /without emitting a value/)
 })

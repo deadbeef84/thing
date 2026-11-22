@@ -1,4 +1,5 @@
 import fp from 'lodash/fp.js'
+import type { DebouncedFunc } from 'lodash'
 import * as rx from 'rxjs'
 import { kSuspended, observe, computed, Thing } from './index.ts'
 import type { Observer } from './index.ts'
@@ -134,56 +135,74 @@ export function fromPromise<T>(promise: Promise<T>): Thing<T> {
 }
 
 // Publishes into an operator's output: call it (or .next) with a value.
+// It closes when the output terminates or loses its last observer, and later
+// calls are ignored, so a stale subscription cannot publish into a new one.
 export type Destination<T> = ((value: T) => void) & {
   next: (value: T) => void
   complete: () => void
   error: (e: unknown) => void
 }
 
-// Timed operators (e.g. lodash debounce/throttle) return a function with
-// flush() and cancel() for calls that are still pending.
-interface Pending {
-  flush?: () => void
-  cancel?: () => void
-}
-
-export type OperatorObserver<A> = (((value: A) => void) | Observer<A>) & Pending
+// Receives the source's notifications: a next function or an observer.
+// Missing complete/error handlers forward to the destination. Implement
+// [Symbol.dispose] to release resources (timers, subscriptions); it runs once
+// when the destination closes.
+export type OperatorObserver<A> = (((value: A) => void) | Observer<A>) &
+  Partial<Disposable>
 
 export function operator<A, B>(
   fn: (destination: Destination<B>) => OperatorObserver<A>,
 ): Operator<A, B> {
   let source: Thing<A> | undefined
   const thing = new Thing<B>(kSuspended, (thing) => {
-    const destination: Destination<B> = Object.assign(
-      (value: B) => thing.next(value),
-      {
-        next: (value: B) => thing.next(value),
-        complete: () => thing.complete(),
-        error: (e: unknown) => thing.error(e),
+    let result: OperatorObserver<A> | undefined
+    let closed = false
+    const close = () => {
+      if (!closed) {
+        closed = true
+        result?.[Symbol.dispose]?.()
+      }
+    }
+
+    const next = (value: B) => {
+      if (!closed) {
+        thing.next(value)
+      }
+    }
+    const destination: Destination<B> = Object.assign(next, {
+      next,
+      complete: () => {
+        if (!closed) {
+          thing.complete()
+          close()
+        }
       },
-    )
-    const result = fn(destination)
-    const pending: Pending = result
+      error: (e: unknown) => {
+        if (!closed) {
+          thing.error(e)
+          close()
+        }
+      },
+    })
+
+    result = fn(destination)
+    if (closed) {
+      // fn terminated the output before returning its observer.
+      result[Symbol.dispose]?.()
+      return
+    }
+
     const observer: Observer<A> =
-      typeof result === 'function'
-        ? {
-            next: result,
-            complete: () => {
-              // Deliver a pending trailing call before completing.
-              pending.flush?.()
-              thing.complete()
-            },
-            error: (e) => {
-              pending.cancel?.()
-              thing.error(e)
-            },
-          }
-        : result
-    const dispose = observe(source!, observer)
+      typeof result === 'function' ? { next: result } : result
+    const dispose = observe(source!, {
+      next: (value) => observer.next?.(value),
+      complete: () =>
+        observer.complete ? observer.complete() : destination.complete(),
+      error: (e) => (observer.error ? observer.error(e) : destination.error(e)),
+    })
     return () => {
       dispose()
-      // A pending call from this subscription must not publish into a later one.
-      pending.cancel?.()
+      close()
     }
   })
   return (source_) => {
@@ -215,7 +234,26 @@ export function transformRx<A, B>(
   }
 }
 
+// Rate limits with a lodash throttle/debounce: a pending trailing value is
+// delivered before completion and dropped on disposal.
+function rateLimit<T>(
+  limit: (delay: number, fn: (value: T) => void) => DebouncedFunc<(value: T) => void>,
+  delay: number,
+): Operator<T, T> {
+  return operator<T, T>((destination) => {
+    const limited = limit(delay, destination)
+    return {
+      next: limited,
+      complete: () => {
+        limited.flush()
+        destination.complete()
+      },
+      [Symbol.dispose]: () => limited.cancel(),
+    }
+  })
+}
+
 export const throttle = <T>(delay: number): Operator<T, T> =>
-  operator<T, T>((dest) => fp.throttle(delay, dest))
+  rateLimit<T>(fp.throttle, delay)
 export const debounce = <T>(delay: number): Operator<T, T> =>
-  operator<T, T>((dest) => fp.debounce(delay, dest))
+  rateLimit<T>(fp.debounce, delay)
