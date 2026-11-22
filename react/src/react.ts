@@ -1,6 +1,6 @@
 import React from 'react'
 import type { DependencyList } from 'react'
-import { kSuspended, observe, Thing } from '@deadbeef84/thing'
+import { kSuspended, Thing } from '@deadbeef84/thing'
 import { pipe } from '@deadbeef84/thing/util.ts'
 import type { Operator } from '@deadbeef84/thing/util.ts'
 
@@ -52,20 +52,11 @@ function createStore<T>(thing: Thing<T>) {
           onChange()
         }
       }
-      // Catch kSuspended inside the observed function, so the observer also
-      // runs when the thing suspends, not only when it has a value.
-      const dispose = observe(
-        () => {
-          try {
-            return thing.value
-          } catch (e) {
-            if (e === kSuspended) {
-              return kLoading
-            }
-            throw e
-          }
-        },
+      // notifySuspended: also update when the thing suspends, not only when
+      // it has a value.
+      const dispose = thing.subscribe(
         { next: update, error: update, complete: update },
+        { notifySuspended: true },
       )
       return () => {
         dispose()
