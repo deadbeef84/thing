@@ -345,6 +345,19 @@ function createObservation(fnOrThing, observer, computedThing) {
         return
       }
 
+      // A computation that suspends must suspend the computed's readers too,
+      // instead of leaving them with its previous value.
+      if (
+        computedThing &&
+        result === kSuspended &&
+        computedThing._value !== kSuspended
+      ) {
+        computedThing.next(kSuspended)
+        if (disposed || revision !== currentRevision) {
+          return
+        }
+      }
+
       // If there are no tracked things, we can consider the observation complete
       if (listener.tracked.size === 0) {
         // Emit the final value if it was never delivered: either this is a pure
@@ -396,9 +409,18 @@ function createObservation(fnOrThing, observer, computedThing) {
 }
 
 export function computed(fn) {
-  const thing = new Thing(kSuspended, (thing) =>
-    createObservation(fn, thing, thing),
-  )
+  const thing = new Thing(kSuspended, (thing) => {
+    const dispose = createObservation(fn, thing, thing)
+    return () => {
+      dispose()
+      // Sources can change while nobody observes this computed, so its cached
+      // value would be stale on the next activation. A completed computed
+      // keeps its final value, since that can no longer change.
+      if (!thing._completed) {
+        thing._value = kSuspended
+      }
+    }
+  })
   thing._compute = fn
   return thing
 }

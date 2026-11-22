@@ -361,3 +361,92 @@ test('a dependency completing does not re-emit an unchanged value', (t) => {
 
   assert.deepEqual(seen, [{ sum: 3 }, { sum: 5 }, { sum: 7 }, 'done'])
 })
+
+test('a computed suspends when it switches to a suspended dependency', (t) => {
+  const selectReady = new Thing(true)
+  const ready = new Thing('ready')
+  const pending = new Thing()
+  const selected = computed(() => selectReady.value ? ready.value : pending.value)
+  const seen = []
+  t.after(observe(selected, (value) => seen.push(value)))
+
+  selectReady.next(false)
+
+  assert.equal(selected.isSuspended, true)
+  assert.throws(() => selected.value, (error) => error === kSuspended)
+  assert.deepEqual(seen, ['ready'])
+
+  pending.next('available')
+
+  assert.equal(selected.isSuspended, false)
+  assert.deepEqual(seen, ['ready', 'available'])
+})
+
+test('suspension propagates through a chain of computeds', (t) => {
+  const source = new Thing(1)
+  const doubled = computed(() => source.value * 2)
+  const quad = computed(() => doubled.value * 2)
+  const seen = []
+  t.after(observe(
+    () => quad.isSuspended ? 'loading' : quad.value,
+    (value) => seen.push(value),
+  ))
+
+  source.next(kSuspended)
+  source.next(3)
+
+  assert.deepEqual(seen, [4, 'loading', 12])
+})
+
+test('a resubscribed computed does not emit a value from before it was idle', (t) => {
+  const source = new Thing(1)
+  const doubled = computed(() => source.value * 2)
+  const dispose = observe(doubled, () => {})
+  t.after(dispose)
+  dispose()
+  source.next(5)
+
+  const seen = []
+  t.after(observe(doubled, (value) => seen.push(value)))
+
+  assert.deepEqual(seen, [10])
+})
+
+test('a diamond resubscribed after an idle update stays consistent', (t) => {
+  const source = new Thing(1)
+  const left = computed(() => source.value * 2)
+  const right = computed(() => source.value * 3)
+  const checked = computed(() => {
+    const a = left.value
+    const b = right.value
+    assert.equal(a / 2, b / 3, 'both branches must reflect the same source value')
+    return a + b
+  })
+  const errors = []
+  const dispose = observe(checked, { error: (error) => errors.push(error) })
+  t.after(dispose)
+  dispose()
+  source.next(2)
+
+  const seen = []
+  t.after(observe(checked, {
+    next: (value) => seen.push(value),
+    error: (error) => errors.push(error),
+  }))
+  source.next(3)
+
+  assert.deepEqual(errors, [])
+  assert.deepEqual(seen, [10, 15])
+})
+
+test('a completed computed keeps its value after its last observer leaves', () => {
+  const source = new Thing(1)
+  const doubled = computed(() => source.value * 2)
+  const dispose = observe(doubled, () => {})
+
+  source.complete()
+  dispose()
+
+  assert.equal(doubled.value, 2)
+  assert.equal(doubled.isSuspended, false)
+})
