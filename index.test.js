@@ -625,3 +625,76 @@ describe('reportObserved', () => {
     reportObserved(t)
   })
 })
+
+describe('error values', () => {
+  test('a falsy error propagates through a computed', () => {
+    const source = new Thing(1)
+    const doubled = computed(() => source.value * 2)
+    const seen = []
+    const dispose = observe(doubled, {
+      next: (v) => seen.push(['next', v]),
+      error: (e) => seen.push(['error', e]),
+    })
+    source.error(undefined)
+    dispose()
+    assert.deepEqual(seen, [['next', 2], ['error', undefined]])
+  })
+
+  test('reading a thing with a falsy error throws it', () => {
+    const t = new Thing(1)
+    t.error(0)
+    assert.throws(() => t.value, (e) => e === 0)
+  })
+})
+
+describe('activation failures', () => {
+  test('a source failing to start on the first run reaches observer.error', () => {
+    const failure = new Error('activation failed')
+    const source = new Thing(kSuspended, () => { throw failure })
+    const errors = []
+    assert.doesNotThrow(() => observe(source, { error: (e) => errors.push(e) }))
+    assert.deepEqual(errors, [failure])
+  })
+
+  test('other sources still start when one fails to start', () => {
+    let started = false
+    const failing = new Thing(kSuspended, () => { throw new Error('failed') })
+    const other = new Thing(1, () => { started = true })
+    observe(() => [failing.isSuspended, other.value], { error: () => {} })
+    assert.equal(started, true)
+  })
+})
+
+describe('async iterator protocol', () => {
+  test('concurrent reads receive values in order', async () => {
+    const t = new Thing()
+    const iter = t[Symbol.asyncIterator]()
+    const first = iter.next()
+    const second = iter.next()
+    t.next(1)
+    t.next(2)
+    assert.deepEqual(await first, { value: 1, done: false })
+    assert.deepEqual(await second, { value: 2, done: false })
+    await iter.return()
+  })
+
+  test('reads after a delivered error are done', async () => {
+    const t = new Thing()
+    const iter = t[Symbol.asyncIterator]()
+    const failure = new Error('failed')
+    t.error(failure)
+    await assert.rejects(iter.next(), (e) => e === failure)
+    assert.deepEqual(await iter.next(), { value: undefined, done: true })
+  })
+
+  test('return settles every outstanding read', async () => {
+    const t = new Thing()
+    const iter = t[Symbol.asyncIterator]()
+    const reads = [iter.next(), iter.next()]
+    await iter.return()
+    assert.deepEqual(await Promise.all(reads), [
+      { value: undefined, done: true },
+      { value: undefined, done: true },
+    ])
+  })
+})

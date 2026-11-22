@@ -135,6 +135,9 @@ export const kSuspended = Symbol('suspended')
 export class Thing {
   _value
   _error
+  // Tracked separately from _error, since any value (even undefined) can be
+  // an error.
+  _failed = false
   _completed = false
 
   constructor(value = kSuspended, onBecomeObserved) {
@@ -154,6 +157,7 @@ export class Thing {
 
   error(e) {
     this._error = e
+    this._failed = true
     notifyChange(this, false)
   }
 
@@ -165,16 +169,16 @@ export class Thing {
       !tracked &&
       !computations.has(this) &&
       !this._completed &&
-      !this._error
+      !this._failed
     ) {
       return this._compute()
     }
     // A computation can start reading a new dependency during an update.
     refreshComputation(computations.get(this))
-    if (!this._completed && !this._error) {
+    if (!this._completed && !this._failed) {
       reportObserved(this, this.onBecomeObserved)
     }
-    if (this._error) {
+    if (this._failed) {
       throw this._error
     }
     if (this._value === kSuspended) {
@@ -223,51 +227,54 @@ export class Thing {
   }
 
   [Symbol.asyncIterator]() {
-    let buffered = []
-    let deferred
+    const kDone = { value: undefined, done: true }
+    // Results produced but not yet read, and reads waiting for a result.
+    const buffered = []
+    const waiting = []
+    // Once the final result (completion or error) has been read, or return()
+    // was called, every later read is done.
+    let finished = false
+
+    const settle = (result) => {
+      if (result.done) {
+        finished = true
+      }
+      return result.error ? Promise.reject(result.value) : Promise.resolve(result)
+    }
+    const push = (result) => {
+      if (waiting.length > 0) {
+        const read = waiting.shift()
+        settle(result).then(read.resolve, read.reject)
+      } else {
+        buffered.push(result)
+      }
+    }
+
     const dispose = observe(this, {
-      next: (value) => {
-        if (deferred) {
-          deferred.resolve({ value, done: false })
-          deferred = null
-        } else {
-          buffered.push({ value, done: false })
-        }
-      },
-      error: (e) => {
-        if (deferred) {
-          deferred.reject(e)
-          deferred = null
-        } else {
-          buffered.push({ value: e, done: true, error: true })
-        }
-      },
-      complete: () => {
-        if (deferred) {
-          deferred.resolve({ done: true })
-          deferred = null
-        } else {
-          buffered.push({ done: true })
-        }
-      },
+      next: (value) => push({ value, done: false }),
+      error: (e) => push({ value: e, done: true, error: true }),
+      complete: () => push(kDone),
     })
     return {
       next: () => {
         if (buffered.length > 0) {
-          const result = buffered.shift()
-          return result.error
-            ? Promise.reject(result.value)
-            : Promise.resolve(result)
+          return settle(buffered.shift())
         }
-
-        deferred = Promise.withResolvers()
-        return deferred.promise
+        if (finished) {
+          return Promise.resolve(kDone)
+        }
+        const read = Promise.withResolvers()
+        waiting.push(read)
+        return read.promise
       },
-      // TODO: do we need the throw method as well?
       return: () => {
         dispose()
-        // TODO: should we resolve any pending deferred here?
-        return Promise.resolve({ done: true })
+        finished = true
+        buffered.length = 0
+        for (const read of waiting.splice(0)) {
+          read.resolve(kDone)
+        }
+        return Promise.resolve(kDone)
       },
     }
   }
@@ -329,6 +336,8 @@ function createObservation(fnOrThing, observer, computedThing) {
         return
       }
 
+      let activationFailed = false
+      let activationError
       for (const activate of context.activate) {
         // Synchronous sources must be able to deliver each value independently,
         // including when they are activated by an observation already flushing.
@@ -336,9 +345,22 @@ function createObservation(fnOrThing, observer, computedThing) {
         flushing = false
         try {
           activate()
+        } catch (e) {
+          // Keep activating the rest: other observers may already share them.
+          if (!activationFailed) {
+            activationFailed = true
+            activationError = e
+          }
         } finally {
           flushing = wasFlushing
         }
+      }
+      // A source that fails to start fails this observation, like a throwing
+      // fn. Disposing releases its references so a later subscriber can retry.
+      if (activationFailed && !disposed) {
+        disposer()
+        observer.error?.(activationError)
+        return
       }
       // Source activation can synchronously rerun or dispose this observation.
       if (disposed || revision !== currentRevision) {
