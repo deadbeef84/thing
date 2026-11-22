@@ -179,3 +179,58 @@ for (const terminal of ['complete', 'error']) {
     assert.deepEqual(seen, [5, 10, terminal === 'error' ? error : 'done'])
   })
 }
+
+test('a computed is not evaluated before it is observed', (t) => {
+  const source = new Thing(1)
+  let runs = 0
+  const doubled = computed(() => {
+    runs++
+    return source.value * 2
+  })
+
+  assert.equal(runs, 0)
+  t.after(observe(doubled, () => {}))
+  assert.equal(runs, 1)
+})
+
+test('observing a computed emits its initial value once', (t) => {
+  const source = new Thing(3)
+  const doubled = computed(() => source.value * 2)
+  const seen = []
+  t.after(observe(doubled, (value) => seen.push(value)))
+
+  assert.deepEqual(seen, [6])
+})
+
+test('observing several computeds emits the initial value once', (t) => {
+  const price = new Thing(100)
+  const quantity = new Thing(2)
+  const discount = new Thing(0.1)
+  const subtotal = computed(() => price.value * quantity.value)
+  const total = computed(() => subtotal.value * (1 - discount.value))
+  const seen = []
+  t.after(observe(
+    () => ({ subtotal: subtotal.value, total: total.value }),
+    (value) => seen.push(value),
+  ))
+
+  assert.deepEqual(seen, [{ subtotal: 200, total: 180 }])
+})
+
+test('observing a chain of computeds emits the initial value once', (t) => {
+  const source = new Thing(1)
+  const a = computed(() => source.value + 1)
+  const b = computed(() => a.value * 2)
+  const c = computed(() => b.value + a.value)
+  const seen = []
+  t.after(observe(
+    () => [source.value, a.value, b.value, c.value],
+    (value) => seen.push(value),
+  ))
+
+  assert.deepEqual(seen, [[1, 2, 4, 6]])
+
+  source.next(2)
+
+  assert.deepEqual(seen, [[1, 2, 4, 6], [2, 3, 6, 9]])
+})

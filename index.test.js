@@ -507,9 +507,19 @@ describe('computed', () => {
     assert.ok(c instanceof Thing)
   })
 
-  test('has the derived value immediately', () => {
+  test('is suspended until observed', () => {
     const c = computed(() => 6 * 7)
-    assert.equal(c.value, 42)
+    assert.equal(c.isSuspended, true)
+  })
+
+  test('has the derived value once observed', () => {
+    const c = computed(() => 6 * 7)
+    let value
+    const dispose = observe(() => {
+      value = c.value
+    }, () => {})
+    dispose()
+    assert.equal(value, 42)
   })
 
   test('updates when observed dependency changes', () => {

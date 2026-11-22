@@ -359,10 +359,5 @@ function createObservation(fnOrThing, observer, computedThing) {
 }
 
 export function computed(fn) {
-  // TODO: should we always force initialization? seems like a bad idea...
-  let value = kSuspended
-  try {
-    value = fn()
-  } catch {}
-  return new Thing(value, (thing) => createObservation(fn, thing, thing))
+  return new Thing(kSuspended, (thing) => createObservation(fn, thing, thing))
 }
