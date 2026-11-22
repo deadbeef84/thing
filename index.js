@@ -5,6 +5,24 @@ const computations = new Map()
 const pendingComputations = new Set()
 const pendingObservers = new Set()
 let flushing = false
+let batchDepth = 0
+
+// Runs fn as a single batch: observers are notified once, after the outermost
+// action exits, and only see the final state. Reads inside fn are untracked,
+// so calling an action from an observer does not subscribe it to those reads.
+export function action(fn) {
+  const prevTracked = tracked
+  tracked = undefined
+  ++batchDepth
+  try {
+    return fn()
+  } finally {
+    tracked = prevTracked
+    if (--batchDepth === 0) {
+      flushPending()
+    }
+  }
+}
 
 function refreshComputation(listener, visited) {
   if (!listener || !pendingComputations.size || visited?.has(listener)) {
@@ -24,7 +42,7 @@ function refreshComputation(listener, visited) {
 }
 
 function flushPending() {
-  if (flushing) {
+  if (flushing || batchDepth > 0) {
     return
   }
 
