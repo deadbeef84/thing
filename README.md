@@ -130,5 +130,5 @@ npm run test:react
 ```
 
 Core and adapter tests run without a Deepstream server; React tests use Happy DOM.
-The regression tests assert the intended behavior and currently fail for the
-unresolved review findings. Passing cases also protect the fixes already made.
+The regression tests assert the intended behavior for previously reported bugs
+and guard against them coming back.
