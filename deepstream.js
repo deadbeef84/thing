@@ -1,5 +1,5 @@
 import deepstream from '@nxtedition/deepstream.io-client-js'
-import { kSuspended, reportObserved, Thing } from './index.js'
+import { kSuspended, notifyChange, reportObserved, Thing } from './index.js'
 
 const ds = deepstream(
   typeof process === 'undefined'
@@ -23,10 +23,15 @@ ds.login(
 )
 
 function onUpdate(record, thing) {
-  if (record.state < thing.minState) {
-    return
+  if (record.state >= thing.minState) {
+    thing.next(record.data)
+  } else if (thing._value !== kSuspended) {
+    // Readiness dropped below the minimum, so the data is no longer valid.
+    thing.next(kSuspended)
+  } else {
+    // The data stays suspended, but state and version observers must update.
+    notifyChange(thing)
   }
-  thing.next(record.data)
 }
 
 export class Record extends Thing {
@@ -37,6 +42,9 @@ export class Record extends Thing {
 
     super(value, (thing) => {
       thing._record ??= ds.record.getRecord(name).subscribe(onUpdate, thing)
+      // subscribe() does not replay the current state, and the record may have
+      // changed since construction or while this Record was unobserved.
+      onUpdate(thing._record, thing)
       return () => {
         thing._record.unsubscribe(onUpdate, thing).unref()
         thing._record = null
