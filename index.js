@@ -358,7 +358,8 @@ function createObservation(fnOrThing, observer, computedThing) {
         return
       }
 
-      if (result !== kSuspended) {
+      // A rerun caused only by a dependency completing has nothing new to emit.
+      if (result !== kSuspended && (currentRevision === 1 || valueChanged)) {
         observer.next?.(result)
       }
     },

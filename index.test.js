@@ -495,7 +495,7 @@ describe('observe', () => {
       a.complete()
       b.complete()
       dispose()
-      assert.deepEqual(seen, [3, 3])
+      assert.deepEqual(seen, [3])
       assert.equal(done, true)
     })
   })

@@ -343,3 +343,21 @@ test('a suspended observation that completes without a value emits nothing', (t)
 
   assert.deepEqual(seen, ['done'])
 })
+
+test('a dependency completing does not re-emit an unchanged value', (t) => {
+  const a = new Thing(1)
+  const b = new Thing(2)
+  const sum = computed(() => a.value + b.value)
+  const seen = []
+  t.after(observe(() => ({ sum: sum.value }), {
+    next: (value) => seen.push(value),
+    complete: () => seen.push('done'),
+  }))
+
+  a.next(3)
+  a.complete()
+  b.next(4)
+  b.complete()
+
+  assert.deepEqual(seen, [{ sum: 3 }, { sum: 5 }, { sum: 7 }, 'done'])
+})
