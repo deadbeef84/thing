@@ -127,7 +127,12 @@ with Node 26.3.0). Install dependencies with `npm install` in the root and
 ```bash
 npm test
 npm run test:react
+npm run typecheck
 ```
+
+The sources are TypeScript that Node runs directly by stripping types, so they
+use only erasable syntax (no enums, namespaces or parameter properties) and
+import relative modules by their `.ts` file name.
 
 Core and adapter tests run without a Deepstream server; React tests use Happy DOM.
 The regression tests assert the intended behavior for previously reported bugs

@@ -1,9 +1,9 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { Thing, kSuspended, observe, computed, notifyChange, reportObserved } from './index.js'
+import { Thing, kSuspended, observe, computed, notifyChange, reportObserved } from './index.ts'
 
 // Helper: wait for microtasks to flush
-const tick = () => new Promise((r) => queueMicrotask(r))
+const tick = () => new Promise<void>((r) => queueMicrotask(r))
 
 describe('kSuspended', () => {
   test('is a symbol', () => {
@@ -77,7 +77,7 @@ describe('Thing', () => {
 
   describe('sync values', () => {
     test('single value', () => {
-      const seen = []
+      const seen: unknown[] = []
       const t = new Thing(1)
       const dispose = t.subscribe({
         next: (v) => seen.push(v),
@@ -89,7 +89,7 @@ describe('Thing', () => {
     })
 
     test('multiple values', () => {
-      const seen = []
+      const seen: unknown[] = []
       const t = new Thing(kSuspended, (thing) => {
         thing.next(1)
         thing.next(2)
@@ -104,7 +104,7 @@ describe('Thing', () => {
     })
 
     test('multiple values with complete', () => {
-      const seen = []
+      const seen: unknown[] = []
       const t = new Thing(kSuspended, (thing) => {
         thing.next(1)
         thing.next(2)
@@ -120,7 +120,7 @@ describe('Thing', () => {
     })
 
     test('error', () => {
-      const seen = []
+      const seen: unknown[] = []
       const e = new Error('test error')
       const t = new Thing(kSuspended, (thing) => {
         thing.next(1)
@@ -164,7 +164,7 @@ describe('Thing', () => {
 
     test('notifies observers', () => {
       const t = new Thing(1)
-      const seen = []
+      const seen: unknown[] = []
       const dispose = observe(t, { next: (v) => seen.push(v) })
       t.next(2)
       t.next(3)
@@ -176,7 +176,7 @@ describe('Thing', () => {
   describe('.update()', () => {
     test('applies transform function to current value', () => {
       const t = new Thing(10)
-      t.update((v) => v + 5)
+      t.update((v) => (v as number) + 5)
       assert.equal(t.value, 15)
     })
   })
@@ -276,7 +276,7 @@ describe('Thing', () => {
   describe('.subscribe()', () => {
     test('is shorthand for observe(thing, observer)', () => {
       const t = new Thing(1)
-      const seen = []
+      const seen: unknown[] = []
       const dispose = t.subscribe({ next: (v) => seen.push(v) })
       t.next(2)
       dispose()
@@ -334,7 +334,7 @@ describe('Thing', () => {
 
     test('for-await-of with async value delivery and completion', async () => {
       const t = new Thing()
-      const collected = []
+      const collected: unknown[] = []
 
       const loop = (async () => {
         for await (const v of t) {
@@ -363,7 +363,7 @@ describe('observe', () => {
   describe('with a Thing', () => {
     test('calls next immediately with current value', () => {
       const t = new Thing(5)
-      const seen = []
+      const seen: unknown[] = []
       const dispose = observe(t, { next: (v) => seen.push(v) })
       dispose()
       assert.deepEqual(seen, [5])
@@ -371,7 +371,7 @@ describe('observe', () => {
 
     test('does not call next when Thing is suspended', () => {
       const t = new Thing()
-      const seen = []
+      const seen: unknown[] = []
       const dispose = observe(t, { next: (v) => seen.push(v) })
       dispose()
       assert.deepEqual(seen, [])
@@ -379,7 +379,7 @@ describe('observe', () => {
 
     test('calls next on each update', () => {
       const t = new Thing(1)
-      const seen = []
+      const seen: unknown[] = []
       const dispose = observe(t, { next: (v) => seen.push(v) })
       t.next(2)
       t.next(3)
@@ -408,7 +408,7 @@ describe('observe', () => {
 
     test('disposer stops notifications', () => {
       const t = new Thing(1)
-      const seen = []
+      const seen: unknown[] = []
       const dispose = observe(t, { next: (v) => seen.push(v) })
       t.next(2)
       dispose()
@@ -420,7 +420,7 @@ describe('observe', () => {
   describe('with a function', () => {
     test('runs immediately and tracks dependencies', () => {
       const t = new Thing(10)
-      const seen = []
+      const seen: unknown[] = []
       const dispose = observe(() => t.value, { next: (v) => seen.push(v) })
       dispose()
       assert.deepEqual(seen, [10])
@@ -428,7 +428,7 @@ describe('observe', () => {
 
     test('re-runs when tracked dependency changes', () => {
       const t = new Thing(1)
-      const seen = []
+      const seen: unknown[] = []
       const dispose = observe(() => t.value * 2, { next: (v) => seen.push(v) })
       t.next(2)
       t.next(3)
@@ -438,7 +438,7 @@ describe('observe', () => {
 
     test('calls complete when function has no tracked dependencies', () => {
       let done = false
-      const seen = []
+      const seen: unknown[] = []
       const dispose = observe(() => 42, { next: (v) => seen.push(v), complete: () => { done = true } })
       dispose()
       assert.deepEqual(seen, [42])
@@ -460,7 +460,7 @@ describe('observe', () => {
 
     test('does not call next when function throws kSuspended', () => {
       const t = new Thing()
-      const seen = []
+      const seen: unknown[] = []
       const dispose = observe(() => t.value, { next: (v) => seen.push(v) })
       dispose()
       assert.deepEqual(seen, [])
@@ -468,7 +468,7 @@ describe('observe', () => {
 
     test('function shorthand: observer can be a function', () => {
       const t = new Thing(5)
-      const seen = []
+      const seen: unknown[] = []
       const dispose = observe(t, (v) => seen.push(v))
       t.next(6)
       dispose()
@@ -478,7 +478,7 @@ describe('observe', () => {
     test('tracks multiple dependencies', () => {
       const a = new Thing(1)
       const b = new Thing(2)
-      const seen = []
+      const seen: unknown[] = []
       const dispose = observe(() => a.value + b.value, { next: (v) => seen.push(v) })
       a.next(10)
       b.next(20)
@@ -490,7 +490,7 @@ describe('observe', () => {
       const a = new Thing(1)
       const b = new Thing(2)
       let done = false
-      const seen = []
+      const seen: unknown[] = []
       const dispose = observe(() => a.value + b.value, { next: (v) => seen.push(v), complete: () => { done = true } })
       a.complete()
       b.complete()
@@ -526,7 +526,7 @@ describe('computed', () => {
   test('updates when observed dependency changes', () => {
     const t = new Thing(2)
     const c = computed(() => t.value * 3)
-    const seen = []
+    const seen: unknown[] = []
     const dispose = observe(c, { next: (v) => seen.push(v) })
     t.next(4)
     t.next(5)
@@ -535,15 +535,15 @@ describe('computed', () => {
   })
 
   test('is suspended when dependency is suspended', () => {
-    const t = new Thing()
+    const t = new Thing<number>()
     const c = computed(() => t.value + 1)
     assert.equal(c.isSuspended, true)
   })
 
   test('becomes available when suspended dependency gets a value', () => {
-    const t = new Thing()
+    const t = new Thing<number>()
     const c = computed(() => t.value + 1)
-    const seen = []
+    const seen: unknown[] = []
     const dispose = observe(c, { next: (v) => seen.push(v) })
     t.next(9)
     dispose()
@@ -554,7 +554,7 @@ describe('computed', () => {
     const t = new Thing(1)
     const double = computed(() => t.value * 2)
     const quad = computed(() => double.value * 2)
-    const seen = []
+    const seen: unknown[] = []
     const dispose = observe(quad, { next: (v) => seen.push(v) })
     t.next(3)
     dispose()
@@ -606,7 +606,7 @@ describe('onBecomeObserved / onBecomeUnobserved', () => {
 describe('notifyChange', () => {
   test('notifies all listeners tracking the thing', () => {
     const t = { value: 1 }
-    const seen = []
+    const seen: unknown[] = []
     const dispose = observe(() => {
       reportObserved(t)
       return t.value
@@ -630,7 +630,7 @@ describe('error values', () => {
   test('a falsy error propagates through a computed', () => {
     const source = new Thing(1)
     const doubled = computed(() => source.value * 2)
-    const seen = []
+    const seen: unknown[] = []
     const dispose = observe(doubled, {
       next: (v) => seen.push(['next', v]),
       error: (e) => seen.push(['error', e]),
@@ -651,7 +651,7 @@ describe('activation failures', () => {
   test('a source failing to start on the first run reaches observer.error', () => {
     const failure = new Error('activation failed')
     const source = new Thing(kSuspended, () => { throw failure })
-    const errors = []
+    const errors: unknown[] = []
     assert.doesNotThrow(() => observe(source, { error: (e) => errors.push(e) }))
     assert.deepEqual(errors, [failure])
   })

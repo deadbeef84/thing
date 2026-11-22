@@ -1,5 +1,6 @@
 import deepstream from '@nxtedition/deepstream.io-client-js'
-import { kSuspended, notifyChange, reportObserved, Thing } from './index.js'
+import type { DsRecord } from '@nxtedition/deepstream.io-client-js'
+import { kSuspended, notifyChange, reportObserved, Thing } from './index.ts'
 
 const ds = deepstream(
   typeof process === 'undefined'
@@ -22,7 +23,9 @@ ds.login(
   },
 )
 
-function onUpdate(record, thing) {
+// The opaque value passed to record.subscribe() is the Record to update.
+function onUpdate(record: DsRecord<any>, opaque: unknown): void {
+  const thing = opaque as Record<unknown>
   if (record.state >= thing.minState) {
     thing.next(record.data)
   } else if (thing._value !== kSuspended) {
@@ -34,19 +37,28 @@ function onUpdate(record, thing) {
   }
 }
 
-export class Record extends Thing {
-  constructor(name, state = ds.record.SERVER) {
-    const record = ds.record.getRecord(name)
+export class Record<T = unknown> extends Thing<T> {
+  // Declared (not class fields), so they add no runtime initialization.
+  declare name: string
+  declare minState: number
+  // The subscribed deepstream record while this Record is observed.
+  declare _record?: DsRecord<T> | null
+
+  constructor(name: string, state: number = ds.record.SERVER) {
+    const record = ds.record.getRecord<string, T>(name)
     const value = record.state < state ? kSuspended : record.data
     record.unref()
 
-    super(value, (thing) => {
-      thing._record ??= ds.record.getRecord(name).subscribe(onUpdate, thing)
+    super(value, (self) => {
+      const thing = self as Record<T>
+      const record = (thing._record ??= ds.record
+        .getRecord<string, T>(name)
+        .subscribe(onUpdate, thing))
       // subscribe() does not replay the current state, and the record may have
       // changed since construction or while this Record was unobserved.
-      onUpdate(thing._record, thing)
+      onUpdate(record, thing)
       return () => {
-        thing._record.unsubscribe(onUpdate, thing).unref()
+        thing._record!.unsubscribe(onUpdate, thing).unref()
         thing._record = null
       }
     })
@@ -55,11 +67,11 @@ export class Record extends Thing {
     this.minState = state
   }
 
-  get data() {
+  get data(): T {
     return this.value
   }
 
-  get state() {
+  get state(): number {
     reportObserved(this, this.onBecomeObserved)
 
     if (this._record) {
@@ -72,7 +84,7 @@ export class Record extends Thing {
     return state
   }
 
-  get version() {
+  get version(): string {
     reportObserved(this, this.onBecomeObserved)
 
     if (this._record) {
@@ -86,6 +98,9 @@ export class Record extends Thing {
   }
 }
 
-export function getRecord(recordName, state = ds.record.SERVER) {
-  return new Record(recordName, state)
+export function getRecord<T = unknown>(
+  recordName: string,
+  state: number = ds.record.SERVER,
+): Record<T> {
+  return new Record<T>(recordName, state)
 }

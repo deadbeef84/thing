@@ -1,22 +1,25 @@
 import React, { Suspense, use } from 'react'
 import './App.css'
-import { getRecord } from '@deadbeef84/thing/deepstream.js'
+import { getRecord } from '@deadbeef84/thing/deepstream.ts'
 import { useThing, useThingState, useThingSuspend } from './react'
-import { debounce } from '@deadbeef84/thing/util.js'
+import { debounce } from '@deadbeef84/thing/util.ts'
 
-function getSearch(query) {
+function getSearch(query: string): string[] {
   const search = {
     type: 'simple',
     query,
     count: 10,
   }
-  const { hits } = getRecord(`${JSON.stringify(search)}:search?`, 4).data
+  const { hits } = getRecord<{ hits: string[] }>(
+    `${JSON.stringify(search)}:search?`,
+    4,
+  ).data
   return hits
-    .map((id) => getRecord(`${id}:asset.title?`))
+    .map((id) => getRecord<{ value?: string }>(`${id}:asset.title?`))
     .map((asset) => asset.data.value ?? 'Untitled')
 }
 
-const Users = ({ query }) => {
+const Users = ({ query }: { query: string }) => {
   const isLoading = undefined, assets = useThingSuspend(
     () => getSearch(query),
     [query],

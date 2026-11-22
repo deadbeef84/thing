@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Thing, action, computed, observe } from './index.js'
+import { Thing, action, computed, observe } from './index.ts'
 
 test('observers see all updates in an action at once', (t) => {
   const price = new Thing(100)
@@ -8,7 +8,7 @@ test('observers see all updates in an action at once', (t) => {
   const discount = new Thing(0.1)
   const subtotal = computed(() => price.value * quantity.value)
   const total = computed(() => subtotal.value * (1 - discount.value))
-  const seen = []
+  const seen: unknown[] = []
   t.after(observe(
     () => [subtotal.value, total.value],
     (value) => seen.push(value),
@@ -25,7 +25,7 @@ test('observers see all updates in an action at once', (t) => {
 
 test('observers are not notified until the action exits', (t) => {
   const source = new Thing(1)
-  const seen = []
+  const seen: unknown[] = []
   t.after(observe(source, (value) => seen.push(value)))
 
   action(() => {
@@ -40,7 +40,7 @@ test('observers are not notified until the action exits', (t) => {
 
 test('nested actions notify only when the outermost action exits', (t) => {
   const source = new Thing(1)
-  const seen = []
+  const seen: unknown[] = []
   t.after(observe(source, (value) => seen.push(value)))
 
   action(() => {
@@ -72,7 +72,7 @@ test('reads inside an action see the latest values', (t) => {
 
 test('an action flushes its updates and rethrows when its function throws', (t) => {
   const source = new Thing(1)
-  const seen = []
+  const seen: unknown[] = []
   t.after(observe(source, (value) => seen.push(value)))
   const failure = new Error('action failed')
 
@@ -125,7 +125,7 @@ test('an action inside an observer is delivered in the same flush', (t) => {
       right.next(-value)
     })
   }))
-  const seen = []
+  const seen: unknown[] = []
   t.after(observe(() => [left.value, right.value], (value) => seen.push(value)))
   seen.length = 0
 
@@ -136,7 +136,7 @@ test('an action inside an observer is delivered in the same flush', (t) => {
 
 test('a value set before completion in an action is delivered', (t) => {
   const source = new Thing(1)
-  const seen = []
+  const seen: unknown[] = []
   t.after(observe(source, {
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
@@ -153,7 +153,7 @@ test('a value set before completion in an action is delivered', (t) => {
 test('a value set before completion in an action reaches computed observers', (t) => {
   const source = new Thing(1)
   const doubled = computed(() => source.value * 2)
-  const seen = []
+  const seen: unknown[] = []
   t.after(observe(() => ({ doubled: doubled.value }), {
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
@@ -169,8 +169,8 @@ test('a value set before completion in an action reaches computed observers', (t
 
 test('a value set before all dependencies complete in an action is delivered', (t) => {
   const a = new Thing(1)
-  const b = new Thing()
-  const seen = []
+  const b = new Thing<number>()
+  const seen: unknown[] = []
   t.after(observe(() => a.value + b.value, {
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),

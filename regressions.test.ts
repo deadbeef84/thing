@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Thing, computed, kSuspended, observe } from './index.js'
+import { Thing, computed, kSuspended, observe } from './index.ts'
 
 // Terminal operations must settle reads without waiting for another source event.
 // Racing one event-loop turn makes failures report an assertion instead of hanging.
-const settledByNextTurn = (promise) =>
+const kStillPending = { value: 'still pending', done: undefined } as const
+const settledByNextTurn = <T>(promise: Promise<T>) =>
   Promise.race([
     promise,
-    new Promise((resolve) => setImmediate(() => resolve('still pending'))),
+    new Promise<typeof kStillPending>((resolve) => setImmediate(() => resolve(kStillPending))),
   ])
 
 test('a value emitted inside an observer is delivered before completion', (t) => {
   const trigger = new Thing(false)
   const output = new Thing()
-  const seen = []
+  const seen: unknown[] = []
   t.after(trigger.subscribe((enabled) => {
     if (enabled) {
       output.next(42)
@@ -40,13 +41,13 @@ test('a diamond remains consistent when resubscribed after an idle update', (t) 
     assert.equal(a / 2, b / 3, 'both branches must reflect the same source value')
     return a + b
   })
-  const errors = []
+  const errors: unknown[] = []
   const dispose = checked.subscribe({ error: (error) => errors.push(error) })
   t.after(dispose)
   dispose()
   source.next(2)
 
-  const seen = []
+  const seen: unknown[] = []
   t.after(checked.subscribe({
     next: (value) => seen.push(value),
     error: (error) => errors.push(error),
@@ -65,7 +66,7 @@ test('switching a computed to a suspended dependency propagates loading', (t) =>
   const ready = new Thing('ready')
   const pending = new Thing()
   const selected = computed(() => selectReady.value ? ready.value : pending.value)
-  const seen = []
+  const seen: unknown[] = []
   t.after(observe(
     () => selected.isSuspended ? 'loading' : selected.value,
     (value) => seen.push(value),
@@ -107,7 +108,7 @@ test('activation failures during dependency switching reach observer.error', (t)
   const enabled = new Thing(false)
   const failure = new Error('activation failed')
   const source = new Thing(kSuspended, () => { throw failure })
-  const errors = []
+  const errors: unknown[] = []
   t.after(observe(() => enabled.value ? source.value : 0, {
     error: (error) => errors.push(error),
   }))
@@ -131,7 +132,7 @@ test('failed activation releases its reference so a later subscriber can retry',
     enabled.next(true)
   } catch {}
 
-  const seen = []
+  const seen: unknown[] = []
   t.after(source.subscribe((value) => seen.push(value)))
 
   assert.equal(attempts, 2)
@@ -141,7 +142,7 @@ test('failed activation releases its reference so a later subscriber can retry',
 for (const error of [undefined, null, false, 0, '']) {
   test(`error(${JSON.stringify(error)}) delivers an error, not the previous value`, (t) => {
     const source = new Thing(42)
-    const seen = []
+    const seen: unknown[] = []
     t.after(source.subscribe({
       next: (value) => seen.push(['next', value]),
       error: (error) => seen.push(['error', error]),

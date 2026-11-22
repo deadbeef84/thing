@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { after, test } from 'node:test'
+import type { TestContext } from 'node:test'
 import { Window } from 'happy-dom'
 import React, { act } from 'react'
-import { Thing, computed } from '../index.js'
+import { Thing, computed } from '../index.ts'
+import type * as Hooks from './src/react.ts'
 
 const window = new Window()
 const globals = {
@@ -22,7 +24,7 @@ after(async () => {
     if (descriptor) {
       Object.defineProperty(globalThis, name, descriptor)
     } else {
-      delete globalThis[name]
+      delete (globalThis as Record<string, unknown>)[name]
     }
   }
 })
@@ -32,22 +34,22 @@ const { createRoot } = await import('react-dom/client')
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === '@deadbeef84/thing') {
-      return nextResolve(new URL('../index.js', import.meta.url).href, context)
+      return nextResolve(new URL('../index.ts', import.meta.url).href, context)
     }
-    if (specifier === '@deadbeef84/thing/util.js') {
-      return nextResolve(new URL('../util.js', import.meta.url).href, context)
+    if (specifier === '@deadbeef84/thing/util.ts') {
+      return nextResolve(new URL('../util.ts', import.meta.url).href, context)
     }
     return nextResolve(specifier, context)
   },
 })
-let useComputed
+let useComputed: typeof Hooks.useComputed
 try {
-  ;({ useComputed } = await import('./src/react.js'))
+  ;({ useComputed } = await import('./src/react.ts'))
 } finally {
   hooks.deregister()
 }
 
-function mount(t) {
+function mount(t: TestContext) {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
@@ -57,12 +59,18 @@ function mount(t) {
   })
   return {
     container,
-    render: (element) => act(() => root.render(element)),
+    render: (element: React.ReactNode) => act(() => root.render(element)),
     read: () => JSON.parse(container.textContent),
   }
 }
 
-function View({ thing, onRender }) {
+function View({
+  thing,
+  onRender,
+}: {
+  thing: Thing<unknown>
+  onRender?: () => void
+}) {
   onRender?.()
   return React.createElement('pre', null, JSON.stringify(useComputed(thing)))
 }

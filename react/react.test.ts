@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { after, test } from 'node:test'
+import type { TestContext } from 'node:test'
 import { Window } from 'happy-dom'
 import React, { act } from 'react'
-import { Thing } from '../index.js'
+import { Thing } from '../index.ts'
+import type * as Hooks from './src/react.ts'
 
 const window = new Window()
 const globals = {
@@ -22,7 +24,7 @@ after(async () => {
     if (descriptor) {
       Object.defineProperty(globalThis, name, descriptor)
     } else {
-      delete globalThis[name]
+      delete (globalThis as Record<string, unknown>)[name]
     }
   }
 })
@@ -32,25 +34,26 @@ const { createRoot } = await import('react-dom/client')
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === '@deadbeef84/thing') {
-      return nextResolve(new URL('../index.js', import.meta.url).href, context)
+      return nextResolve(new URL('../index.ts', import.meta.url).href, context)
     }
-    if (specifier === '@deadbeef84/thing/util.js') {
-      return nextResolve(new URL('../util.js', import.meta.url).href, context)
+    if (specifier === '@deadbeef84/thing/util.ts') {
+      return nextResolve(new URL('../util.ts', import.meta.url).href, context)
     }
     return nextResolve(specifier, context)
   },
 })
-let useComputed, useValueAsThing
+let useComputed: typeof Hooks.useComputed
+let useValueAsThing: typeof Hooks.useValueAsThing
 try {
-  ;({ useComputed, useValueAsThing } = await import('./src/react.js'))
+  ;({ useComputed, useValueAsThing } = await import('./src/react.ts'))
 } finally {
   hooks.deregister()
 }
 
-function mount(t) {
+function mount(t: TestContext) {
   const container = document.createElement('div')
   document.body.appendChild(container)
-  const caught = []
+  const caught: unknown[] = []
   const root = createRoot(container, { onCaughtError: (error) => caught.push(error) })
   t.after(async () => {
     await act(() => root.unmount())
@@ -59,11 +62,11 @@ function mount(t) {
   return {
     container,
     caught,
-    render: (element) => act(() => root.render(element)),
+    render: (element: React.ReactNode) => act(() => root.render(element)),
   }
 }
 
-function View({ thing }) {
+function View({ thing }: { thing: Thing<unknown> }) {
   return React.createElement('pre', null, JSON.stringify(useComputed(thing)))
 }
 
@@ -94,9 +97,12 @@ test('useComputed clears loading when the resolved value is undefined', async (t
 })
 
 test('useComputed routes errors after mounting to the React error boundary', async (t) => {
-  class Boundary extends React.Component {
-    state = { error: null }
-    static getDerivedStateFromError(error) {
+  class Boundary extends React.Component<
+    { children?: React.ReactNode },
+    { error: Error | null }
+  > {
+    state: { error: Error | null } = { error: null }
+    static getDerivedStateFromError(error: Error) {
       return { error }
     }
     render() {
@@ -120,7 +126,7 @@ test('useComputed routes errors after mounting to the React error boundary', asy
 
 test('useValueAsThing updates a child without publishing during its parent render', async (t) => {
   const warnings = t.mock.method(console, 'error', () => {})
-  function Parent({ value }) {
+  function Parent({ value }: { value: number }) {
     return React.createElement(View, { thing: useValueAsThing(value) })
   }
   const view = mount(t)

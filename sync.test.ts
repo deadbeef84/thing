@@ -1,17 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { of } from 'rxjs'
-import { Thing, computed, kSuspended, observe } from './index.js'
-import { fromRx } from './util.js'
+import { Thing, computed, kSuspended, observe } from './index.ts'
+import { fromRx } from './util.ts'
 
 test('synchronous values propagate through functions and computed chains', () => {
-  const source = new Thing(kSuspended, (thing) => {
+  const source = new Thing<number>(kSuspended, (thing) => {
     thing.next(1)
     thing.next(2)
     thing.complete()
   })
   const doubled = computed(() => source.value * 2)
-  const seen = []
+  const seen: unknown[] = []
   const dispose = observe(() => doubled.value + 1, {
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
@@ -20,7 +20,7 @@ test('synchronous values propagate through functions and computed chains', () =>
   assert.deepEqual(seen, [3, 5, 'done'])
 })
 
-for (const terminal of ['complete', 'error']) {
+for (const terminal of ['complete', 'error'] as const) {
   test(`synchronous ${terminal} releases the source exactly once`, () => {
     let cleanups = 0
     const error = new Error('source failed')
@@ -29,7 +29,7 @@ for (const terminal of ['complete', 'error']) {
       thing[terminal](error)
       return () => cleanups++
     })
-    const seen = []
+    const seen: unknown[] = []
     const dispose = source.subscribe({
       next: (value) => seen.push(value),
       error: (error) => seen.push(error),
@@ -52,7 +52,7 @@ test('switching dependencies activates a synchronous source and releases it', ()
     thing.next(2)
     return () => cleanups++
   })
-  const seen = []
+  const seen: unknown[] = []
   const dispose = observe(() => (enabled.value ? source.value : 0), (value) => {
     seen.push(value)
   })
@@ -65,7 +65,7 @@ test('switching dependencies activates a synchronous source and releases it', ()
 })
 
 test('fromRx delivers every synchronous value and completion', () => {
-  const seen = []
+  const seen: unknown[] = []
   const dispose = fromRx(of(1, 2, 3)).subscribe({
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),

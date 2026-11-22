@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { EMPTY, of, take } from 'rxjs'
-import { Thing } from './index.js'
+import { Thing } from './index.ts'
 import {
   debounce,
   firstValueFrom,
@@ -11,12 +11,12 @@ import {
   pipe,
   throttle,
   transformRx,
-} from './util.js'
+} from './util.ts'
 
 test('transformRx take(1) delivers its value before completion', (t) => {
   const source = new Thing()
   const output = pipe(source, transformRx((stream) => stream.pipe(take(1))))
-  const seen = []
+  const seen: unknown[] = []
   t.after(output.subscribe({
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
@@ -33,7 +33,7 @@ test('an operator can emit and complete in the same callback', (t) => {
     destination(value)
     destination.complete()
   }))
-  const seen = []
+  const seen: unknown[] = []
   t.after(output.subscribe({
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
@@ -53,22 +53,23 @@ test('firstValueFrom preserves a value followed by synchronous completion', asyn
 })
 
 test('async iteration preserves all synchronous Rx values before completion', async () => {
-  const values = []
+  const values: unknown[] = []
   for await (const value of fromRx(of(1, 2, 3))) {
     values.push(value)
   }
   assert.deepEqual(values, [1, 2, 3])
 })
 
-for (const [name, createOperator, expected] of [
+const timedOperators: Array<[string, typeof debounce, unknown[]]> = [
   ['debounce', debounce, [2, 'done']],
   ['throttle', throttle, [1, 2, 'done']],
-]) {
+]
+for (const [name, createOperator, expected] of timedOperators) {
   test(`${name} flushes its trailing value before completion`, (t) => {
     t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 })
     const source = new Thing()
     const output = pipe(source, createOperator(100))
-    const seen = []
+    const seen: unknown[] = []
     t.after(output.subscribe({
       next: (value) => seen.push(value),
       complete: () => seen.push('done'),
@@ -94,7 +95,7 @@ test('disposing debounce cancels emissions from the old subscription', (t) => {
   dispose()
   source.next('new')
 
-  const seen = []
+  const seen: unknown[] = []
   t.after(output.subscribe((value) => seen.push(value)))
   t.mock.timers.tick(50)
 
@@ -114,7 +115,7 @@ test('disposing throttle cancels its old trailing emission', (t) => {
   dispose()
   source.next('new')
 
-  const seen = []
+  const seen: unknown[] = []
   t.after(output.subscribe((value) => seen.push(value)))
   assert.equal(seen.at(-1), 'new')
   seen.length = 0
@@ -124,7 +125,7 @@ test('disposing throttle cancels its old trailing emission', (t) => {
 })
 
 test('a cancelled generator subscription cannot complete an active subscription', async (t) => {
-  const gates = Array.from({ length: 3 }, () => Promise.withResolvers())
+  const gates = Array.from({ length: 3 }, () => Promise.withResolvers<void>())
   let closed = false
   async function* generate() {
     try {
@@ -140,7 +141,7 @@ test('a cancelled generator subscription cannot complete an active subscription'
   const source = fromAsyncGenerator(generator)
   const disposeFirst = source.subscribe(() => {})
   disposeFirst()
-  const seen = []
+  const seen: unknown[] = []
   const disposeSecond = source.subscribe({
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
@@ -149,7 +150,7 @@ test('a cancelled generator subscription cannot complete an active subscription'
     disposeFirst()
     disposeSecond()
     for (const gate of gates) gate.resolve()
-    await generator.return()
+    await generator.return(undefined)
   })
 
   gates[0].resolve()

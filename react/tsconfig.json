@@ -1,0 +1,21 @@
+{
+  // Type-checking only. The app is bundled by Rsbuild, but src/react.ts and
+  // the tests also run directly in Node by stripping types, so the same
+  // erasable-syntax rules as the root tsconfig apply.
+  "compilerOptions": {
+    "target": "esnext",
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "types": ["node"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "strict": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "*.test.ts", "rsbuild.config.ts"]
+}

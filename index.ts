@@ -1,16 +1,57 @@
-let tracked
-const listeners = new Set()
-const refCounts = new Map()
-const computations = new Map()
-const pendingComputations = new Set()
-const pendingObservers = new Set()
+export const kSuspended: unique symbol = Symbol('suspended')
+export type Suspended = typeof kSuspended
+
+export type Disposer = () => void
+
+export interface Observer<T> {
+  next?: (value: T) => void
+  error?: (error: unknown) => void
+  complete?: () => void
+}
+
+export type ObserverOrNext<T> = Observer<T> | ((value: T) => void)
+
+// What onBecomeObserved may return: a cleanup to run when the thing becomes
+// unobserved, or nothing.
+export type Cleanup = (() => void) | null | undefined | void
+
+// Declared with method syntax so its parameters are checked bivariantly:
+// otherwise this field would make Thing<string> unassignable to
+// Thing<unknown>.
+export type OnBecomeObserved<T> = {
+  onBecomeObserved(this: T, thing: T): Cleanup
+}['onBecomeObserved']
+
+interface Listener {
+  computedThing: Thing<any> | undefined
+  tracked: Set<object>
+  valueChanged: boolean
+  callback: () => void
+}
+
+interface TrackingContext {
+  things: Set<object>
+  activate: Array<() => void>
+}
+
+interface Ref {
+  count: number
+  onBecomeUnobserved: Cleanup
+}
+
+let tracked: TrackingContext | undefined
+const listeners = new Set<Listener>()
+const refCounts = new Map<object, Ref>()
+const computations = new Map<object, Listener>()
+const pendingComputations = new Set<Listener>()
+const pendingObservers = new Set<Listener>()
 let flushing = false
 let batchDepth = 0
 
 // Runs fn as a single batch: observers are notified once, after the outermost
 // action exits, and only see the final state. Reads inside fn are untracked,
 // so calling an action from an observer does not subscribe it to those reads.
-export function action(fn) {
+export function action<R>(fn: () => R): R {
   const prevTracked = tracked
   tracked = undefined
   ++batchDepth
@@ -24,7 +65,10 @@ export function action(fn) {
   }
 }
 
-function refreshComputation(listener, visited) {
+function refreshComputation(
+  listener: Listener | undefined,
+  visited?: Set<Listener>,
+): void {
   if (!listener || !pendingComputations.size || visited?.has(listener)) {
     return
   }
@@ -41,21 +85,21 @@ function refreshComputation(listener, visited) {
   }
 }
 
-function flushPending() {
+function flushPending(): void {
   if (flushing || batchDepth > 0) {
     return
   }
 
   flushing = true
   let failed = false
-  let error
+  let error: unknown
   try {
     while (pendingComputations.size || pendingObservers.size) {
       try {
         if (pendingComputations.size) {
           refreshComputation(pendingComputations.values().next().value)
         } else {
-          const listener = pendingObservers.values().next().value
+          const listener = pendingObservers.values().next().value!
           pendingObservers.delete(listener)
           listener.callback()
         }
@@ -77,7 +121,7 @@ function flushPending() {
 
 // valueChanged is false for notifications that only change a thing's terminal
 // state (complete/error), so observers can tell whether they have a new value.
-export function notifyChange(thing, valueChanged = true) {
+export function notifyChange(thing: object, valueChanged = true): void {
   listeners.forEach((listener) => {
     if (listener.tracked.has(thing)) {
       const pending = listener.computedThing
@@ -90,39 +134,44 @@ export function notifyChange(thing, valueChanged = true) {
   flushPending()
 }
 
-export function reportObserved(thing, onBecomeObserved) {
-  if (!tracked || tracked.things.has(thing)) {
+export function reportObserved<T extends object>(
+  thing: T,
+  onBecomeObserved?: OnBecomeObserved<T>,
+): void {
+  const context = tracked
+  if (!context || context.things.has(thing)) {
     return
   }
 
-  tracked.things.add(thing)
+  context.things.add(thing)
 
-  let ref = refCounts.get(thing)
-  if (!ref) {
-    ref = {
-      count: 1,
-      onBecomeUnobserved: null,
-    }
-    refCounts.set(thing, ref)
-    // Start sources only after the listener has registered its dependencies.
-    tracked.activate.push(() => {
-      if (ref.count === 0) {
-        return
-      }
-      ref.onBecomeUnobserved = onBecomeObserved?.call(thing, thing)
-      // A synchronous source may finish before returning its cleanup function.
-      if (ref.count === 0) {
-        ref.onBecomeUnobserved?.()
-      }
-    })
-  } else {
-    ++ref.count
+  const existing = refCounts.get(thing)
+  if (existing) {
+    ++existing.count
+    return
   }
+
+  const ref: Ref = {
+    count: 1,
+    onBecomeUnobserved: null,
+  }
+  refCounts.set(thing, ref)
+  // Start sources only after the listener has registered its dependencies.
+  context.activate.push(() => {
+    if (ref.count === 0) {
+      return
+    }
+    ref.onBecomeUnobserved = onBecomeObserved?.call(thing, thing)
+    // A synchronous source may finish before returning its cleanup function.
+    if (ref.count === 0) {
+      ref.onBecomeUnobserved?.()
+    }
+  })
 }
 
-function releaseObserved(things) {
+function releaseObserved(things: Set<object>): void {
   for (const thing of things) {
-    const ref = refCounts.get(thing)
+    const ref = refCounts.get(thing)!
     if (--ref.count === 0) {
       refCounts.delete(thing)
       ref.onBecomeUnobserved?.()
@@ -130,38 +179,64 @@ function releaseObserved(things) {
   }
 }
 
-export const kSuspended = Symbol('suspended')
+// An error delivered through the async iterator, as opposed to a value.
+interface IteratorFailure {
+  value: unknown
+  done: true
+  error: true
+}
 
-export class Thing {
-  _value
-  _error
+// Unlike a general AsyncIterator, return() is always available.
+export interface ThingIterator<T> extends AsyncIterator<T, undefined> {
+  next(): Promise<IteratorResult<T, undefined>>
+  return(): Promise<IteratorReturnResult<undefined>>
+}
+
+export class Thing<T = unknown> {
+  _value: T | Suspended
+  _error: unknown
   // Tracked separately from _error, since any value (even undefined) can be
   // an error.
   _failed = false
   _completed = false
+  // Set by computed(): evaluates the computation for unobserved reads.
+  declare _compute?: () => T
+  declare _promise?: Promise<T | undefined>
+  onBecomeObserved: OnBecomeObserved<this> | undefined
 
-  constructor(value = kSuspended, onBecomeObserved) {
+  // Starting suspended gives no value to infer T from (it defaults to unknown
+  // unless given explicitly), instead of inferring T as the kSuspended symbol.
+  constructor(value?: Suspended, onBecomeObserved?: OnBecomeObserved<Thing<T>>)
+  constructor(value: T, onBecomeObserved?: OnBecomeObserved<Thing<T>>)
+  constructor(
+    value: T | Suspended,
+    onBecomeObserved?: OnBecomeObserved<Thing<T>>,
+  )
+  constructor(
+    value: T | Suspended = kSuspended,
+    onBecomeObserved?: OnBecomeObserved<Thing<T>>,
+  ) {
     this._value = value
     this.onBecomeObserved = onBecomeObserved
   }
 
-  next(value) {
+  next(value: T | Suspended): void {
     this._value = value
     notifyChange(this)
   }
 
-  complete() {
+  complete(): void {
     this._completed = true
     notifyChange(this, false)
   }
 
-  error(e) {
+  error(e: unknown): void {
     this._error = e
     this._failed = true
     notifyChange(this, false)
   }
 
-  get value() {
+  get value(): T {
     // An unobserved computed has no up-to-date cached value, so evaluate it
     // directly. Reads inside an observation go through activation instead.
     if (
@@ -187,11 +262,11 @@ export class Thing {
     return this._value
   }
 
-  update(fn) {
+  update(fn: (value: T | Suspended) => T | Suspended): void {
     this.next(fn(this._value))
   }
 
-  get isSuspended() {
+  get isSuspended(): boolean {
     try {
       this.value
       return false
@@ -203,47 +278,60 @@ export class Thing {
     }
   }
 
-  get promise() {
-    this._promise ??= new Promise((resolve, reject) => {
-      let disposer = observe(() => this.value, {
+  // Resolves with the first value, or undefined if the thing completes
+  // without one.
+  get promise(): Promise<T | undefined> {
+    this._promise ??= new Promise<T | undefined>((resolve, reject) => {
+      const disposer = observe(() => this.value, {
         next: (value) => {
           resolve(value)
           queueMicrotask(() => disposer())
         },
         error: reject,
-        complete: resolve,
+        complete: () => resolve(undefined),
       })
     })
     return this._promise
   }
 
   // Make this Promise-like so it can be awaited in async functions
-  then(onFulfilled, onRejected) {
+  then<R1 = T | undefined, R2 = never>(
+    onFulfilled?: ((value: T | undefined) => R1 | PromiseLike<R1>) | null,
+    onRejected?: ((reason: unknown) => R2 | PromiseLike<R2>) | null,
+  ): Promise<R1 | R2> {
     return this.promise.then(onFulfilled, onRejected)
   }
 
-  subscribe(observer) {
+  subscribe(observer: ObserverOrNext<T>): Disposer {
     return observe(this, observer)
   }
 
-  [Symbol.asyncIterator]() {
-    const kDone = { value: undefined, done: true }
+  [Symbol.asyncIterator](): ThingIterator<T> {
+    const kDone: IteratorReturnResult<undefined> = {
+      value: undefined,
+      done: true,
+    }
     // Results produced but not yet read, and reads waiting for a result.
-    const buffered = []
-    const waiting = []
+    const buffered: Array<IteratorResult<T, undefined> | IteratorFailure> = []
+    const waiting: Array<PromiseWithResolvers<IteratorResult<T, undefined>>> =
+      []
     // Once the final result (completion or error) has been read, or return()
     // was called, every later read is done.
     let finished = false
 
-    const settle = (result) => {
+    const settle = (
+      result: IteratorResult<T, undefined> | IteratorFailure,
+    ): Promise<IteratorResult<T, undefined>> => {
       if (result.done) {
         finished = true
       }
-      return result.error ? Promise.reject(result.value) : Promise.resolve(result)
+      return 'error' in result
+        ? Promise.reject(result.value)
+        : Promise.resolve(result)
     }
-    const push = (result) => {
-      if (waiting.length > 0) {
-        const read = waiting.shift()
+    const push = (result: IteratorResult<T, undefined> | IteratorFailure) => {
+      const read = waiting.shift()
+      if (read) {
         settle(result).then(read.resolve, read.reject)
       } else {
         buffered.push(result)
@@ -257,13 +345,14 @@ export class Thing {
     })
     return {
       next: () => {
-        if (buffered.length > 0) {
-          return settle(buffered.shift())
+        const result = buffered.shift()
+        if (result) {
+          return settle(result)
         }
         if (finished) {
           return Promise.resolve(kDone)
         }
-        const read = Promise.withResolvers()
+        const read = Promise.withResolvers<IteratorResult<T, undefined>>()
         waiting.push(read)
         return read.promise
       },
@@ -280,23 +369,31 @@ export class Thing {
   }
 }
 
-export function observe(fnOrThing, observer) {
+export function observe<T>(
+  fnOrThing: Thing<T> | (() => T),
+  observer: ObserverOrNext<T>,
+): Disposer {
   return createObservation(fnOrThing, observer)
 }
 
-function createObservation(fnOrThing, observer, computedThing) {
-  if (typeof observer === 'function') {
-    observer = {
-      next: observer,
-      error: (e) => {
-        throw e
-      },
-    }
-  }
+function createObservation<T>(
+  fnOrThing: Thing<T> | (() => T),
+  observerOrNext: ObserverOrNext<T>,
+  computedThing?: Thing<T>,
+): Disposer {
+  const observer: Observer<T> =
+    typeof observerOrNext === 'function'
+      ? {
+          next: observerOrNext,
+          error: (e) => {
+            throw e
+          },
+        }
+      : observerOrNext
 
   let disposed = false
   let revision = 0
-  const listener = {
+  const listener: Listener = {
     computedThing,
     tracked: new Set(),
     valueChanged: false,
@@ -308,12 +405,12 @@ function createObservation(fnOrThing, observer, computedThing) {
       listener.valueChanged = false
       const currentRevision = ++revision
       const oldTrackedValue = tracked
-      const context = { things: new Set(), activate: [] }
+      const context: TrackingContext = { things: new Set(), activate: [] }
 
       tracked = context
-      let result = kSuspended
+      let result: T | Suspended = kSuspended
       let failed = false
-      let error
+      let error: unknown
       try {
         result = fnOrThing instanceof Thing ? fnOrThing.value : fnOrThing()
       } catch (e) {
@@ -337,7 +434,7 @@ function createObservation(fnOrThing, observer, computedThing) {
       }
 
       let activationFailed = false
-      let activationError
+      let activationError: unknown
       for (const activate of context.activate) {
         // Synchronous sources must be able to deliver each value independently,
         // including when they are activated by an observation already flushing.
@@ -430,8 +527,8 @@ function createObservation(fnOrThing, observer, computedThing) {
   return disposer
 }
 
-export function computed(fn) {
-  const thing = new Thing(kSuspended, (thing) => {
+export function computed<T>(fn: () => T): Thing<T> {
+  const thing: Thing<T> = new Thing<T>(kSuspended, (thing) => {
     const dispose = createObservation(fn, thing, thing)
     return () => {
       dispose()

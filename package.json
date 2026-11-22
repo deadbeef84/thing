@@ -2,10 +2,11 @@
   "name": "@deadbeef84/thing",
   "version": "0.0.1",
   "type": "module",
-  "main": "index.js",
+  "main": "index.ts",
   "scripts": {
-    "test": "node --test --test-isolation=none *.test.js",
-    "test:react": "npm --prefix react test"
+    "test": "node --test --test-isolation=none *.test.ts",
+    "test:react": "npm --prefix react test",
+    "typecheck": "tsc -p . && tsc -p react"
   },
   "prettier": {
     "semi": false,
@@ -15,5 +16,10 @@
     "@nxtedition/deepstream.io-client-js": "^32.1.0",
     "lodash": "^4.18.1",
     "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@types/lodash": "^4.17.27",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
   }
 }

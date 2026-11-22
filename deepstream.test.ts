@@ -1,36 +1,36 @@
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { test } from 'node:test'
-import { kSuspended, observe } from './index.js'
-import { State, records, publish } from './test-support/deepstream-client.js'
+import { kSuspended, observe } from './index.ts'
+import { State, records, publish } from './test-support/deepstream-client.ts'
 
 // The adapter normally connects at import time. Redirect that one import so
 // these tests never open a connection or depend on a running Deepstream server.
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === '@nxtedition/deepstream.io-client-js') {
-      return nextResolve(new URL('./test-support/deepstream-client.js', import.meta.url).href, context)
+      return nextResolve(new URL('./test-support/deepstream-client.ts', import.meta.url).href, context)
     }
     return nextResolve(specifier, context)
   },
 })
-let Record
+let Record: typeof import('./deepstream.ts').Record
 try {
-  ;({ Record } = await import('./deepstream.js'))
+  ;({ Record } = await import('./deepstream.ts'))
 } finally {
   hooks.deregister()
 }
 
 test('a Record can unsubscribe and resubscribe without losing updates or references', (t) => {
   const thing = new Record('resubscribe')
-  const raw = records.get(thing.name)
+  const raw = records.get(thing.name)!
   const disposeFirst = thing.subscribe(() => {})
   t.after(disposeFirst)
   publish(raw, { state: State.SERVER, data: { value: 1 } })
   disposeFirst()
   assert.equal(raw.refs, 0)
 
-  const seen = []
+  const seen: unknown[] = []
   const disposeSecond = thing.subscribe((value) => seen.push(value))
   t.after(disposeSecond)
   assert.equal(raw.refs, 1)
@@ -43,8 +43,8 @@ test('a Record can unsubscribe and resubscribe without losing updates or referen
 
 test('a Record withholds data until its minimum readiness state is reached', (t) => {
   const thing = new Record('minimum-state', State.PROVIDER)
-  const raw = records.get(thing.name)
-  const seen = []
+  const raw = records.get(thing.name)!
+  const seen: unknown[] = []
   t.after(thing.subscribe((value) => seen.push(value)))
 
   publish(raw, { state: State.SERVER, data: { cached: true } })
@@ -58,8 +58,8 @@ test('a Record withholds data until its minimum readiness state is reached', (t)
 
 test('Record state and version observers see updates below the data readiness threshold', (t) => {
   const thing = new Record('metadata', State.PROVIDER)
-  const raw = records.get(thing.name)
-  const seen = []
+  const raw = records.get(thing.name)!
+  const seen: unknown[] = []
   t.after(observe(() => [thing.state, thing.version], (value) => seen.push(value)))
 
   publish(raw, { state: State.SERVER, version: '1-server' })
@@ -76,7 +76,7 @@ test('Record state and version observers see updates below the data readiness th
 
 test('a ready Record suspends again when readiness falls below its minimum', (t) => {
   const thing = new Record('lost-readiness', State.PROVIDER)
-  const raw = records.get(thing.name)
+  const raw = records.get(thing.name)!
   t.after(thing.subscribe(() => {}))
   publish(raw, { state: State.PROVIDER, data: { ready: true } })
   assert.deepEqual(thing.data, { ready: true })
@@ -89,10 +89,10 @@ test('a ready Record suspends again when readiness falls below its minimum', (t)
 
 test('a Record reads data that became ready before subscription attached', (t) => {
   const thing = new Record('ready-before-subscription')
-  const raw = records.get(thing.name)
+  const raw = records.get(thing.name)!
   publish(raw, { state: State.SERVER, data: { value: 42 } })
 
-  const seen = []
+  const seen: unknown[] = []
   t.after(thing.subscribe((value) => seen.push(value)))
 
   assert.deepEqual(seen, [{ value: 42 }])
@@ -101,14 +101,14 @@ test('a Record reads data that became ready before subscription attached', (t) =
 
 test('a Record refreshes updates received while it was unobserved', (t) => {
   const thing = new Record('updated-while-idle')
-  const raw = records.get(thing.name)
+  const raw = records.get(thing.name)!
   const dispose = thing.subscribe(() => {})
   t.after(dispose)
   publish(raw, { state: State.SERVER, data: { value: 1 } })
   dispose()
   publish(raw, { data: { value: 2 } })
 
-  const seen = []
+  const seen: unknown[] = []
   t.after(thing.subscribe((value) => seen.push(value)))
 
   assert.deepEqual(seen, [{ value: 2 }])

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Thing } from './index.js'
-import { debounce, fromAsyncGenerator, pipe, throttle } from './util.js'
+import { Thing } from './index.ts'
+import { debounce, fromAsyncGenerator, pipe, throttle } from './util.ts'
 
 const nextTurn = () => new Promise((resolve) => setImmediate(resolve))
 
@@ -10,7 +10,7 @@ test('an error cancels a pending debounced value', (t) => {
   const source = new Thing()
   const output = pipe(source, debounce(100))
   const failure = new Error('source failed')
-  const seen = []
+  const seen: unknown[] = []
   t.after(output.subscribe({
     next: (value) => seen.push(value),
     error: (error) => seen.push(error),
@@ -27,7 +27,7 @@ test('throttle completes without repeating a value that was already emitted', (t
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 })
   const source = new Thing()
   const output = pipe(source, throttle(100))
-  const seen = []
+  const seen: unknown[] = []
   t.after(output.subscribe({
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
@@ -41,7 +41,7 @@ test('throttle completes without repeating a value that was already emitted', (t
 })
 
 test('a generator is closed when nobody resubscribes before its next value', async () => {
-  const gate = Promise.withResolvers()
+  const gate = Promise.withResolvers<void>()
   let closed = false
   async function* generate() {
     try {
@@ -62,7 +62,7 @@ test('a generator is closed when nobody resubscribes before its next value', asy
   await nextTurn()
 
   assert.equal(closed, true)
-  const seen = []
+  const seen: unknown[] = []
   source.subscribe({
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
@@ -77,7 +77,7 @@ test('a generator error reaches the subscriber', async (t) => {
     throw failure
   }
   const source = fromAsyncGenerator(generate())
-  const seen = []
+  const seen: unknown[] = []
   t.after(source.subscribe({
     next: (value) => seen.push(value),
     error: (error) => seen.push(error),

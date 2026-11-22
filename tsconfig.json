@@ -1,0 +1,21 @@
+{
+  // Type-checking only: Node runs the .ts sources directly by stripping types,
+  // so only erasable TypeScript syntax is allowed (no enums, namespaces or
+  // parameter properties), type-only imports must use `import type`, and
+  // relative imports must name the .ts file.
+  "compilerOptions": {
+    "target": "esnext",
+    "lib": ["esnext"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "strict": true,
+    "skipLibCheck": true
+  },
+  "include": ["*.ts", "test-support/**/*.ts"]
+}
