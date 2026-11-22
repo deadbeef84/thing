@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Thing, computed, observe } from './index.js'
+import { Thing, computed, kSuspended, observe } from './index.js'
 
 test('the README graph emits only settled values for each update', (t) => {
   const price = new Thing(100)
@@ -233,4 +233,86 @@ test('observing a chain of computeds emits the initial value once', (t) => {
   source.next(2)
 
   assert.deepEqual(seen, [[1, 2, 4, 6], [2, 3, 6, 9]])
+})
+
+test('an unobserved computed is evaluated on each read', () => {
+  const source = new Thing(1)
+  let runs = 0
+  const doubled = computed(() => {
+    runs++
+    return source.value * 2
+  })
+
+  assert.equal(runs, 0)
+  assert.equal(doubled.value, 2)
+  source.next(5)
+  assert.equal(doubled.value, 10)
+  assert.equal(runs, 2)
+})
+
+test('an unobserved computed read does not activate its sources', () => {
+  let activations = 0
+  const source = new Thing(1, () => {
+    activations++
+  })
+  const doubled = computed(() => source.value * 2)
+
+  assert.equal(doubled.value, 2)
+  assert.equal(activations, 0)
+})
+
+test('an unobserved computed chain reads through to its sources', () => {
+  const source = new Thing(1)
+  const doubled = computed(() => source.value * 2)
+  const quad = computed(() => doubled.value * 2)
+
+  source.next(3)
+
+  assert.equal(quad.value, 12)
+})
+
+test('an unobserved computed suspends and rethrows like its dependencies', () => {
+  const pending = new Thing()
+  const failure = new Error('failed')
+  const failing = new Thing(kSuspended)
+  failing.error(failure)
+  const waiting = computed(() => pending.value + 1)
+  const broken = computed(() => failing.value + 1)
+
+  assert.equal(waiting.isSuspended, true)
+  assert.throws(() => broken.value, (error) => error === failure)
+  pending.next(1)
+  assert.equal(waiting.value, 2)
+})
+
+test('an unobserved read of an observed computed uses its cached value', (t) => {
+  const source = new Thing(1)
+  let runs = 0
+  const doubled = computed(() => {
+    runs++
+    return source.value * 2
+  })
+  t.after(observe(doubled, () => {}))
+  runs = 0
+
+  assert.equal(doubled.value, 2)
+  source.next(4)
+  assert.equal(doubled.value, 8)
+  assert.equal(runs, 1)
+})
+
+test('an unobserved read of a completed computed keeps its last value', () => {
+  const source = new Thing(1)
+  const doubled = computed(() => source.value * 2)
+  const seen = []
+  observe(doubled, {
+    next: (value) => seen.push(value),
+    complete: () => seen.push('done'),
+  })
+
+  source.next(2)
+  source.complete()
+
+  assert.deepEqual(seen, [2, 4, 'done'])
+  assert.equal(doubled.value, 4)
 })

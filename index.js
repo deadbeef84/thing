@@ -137,6 +137,17 @@ export class Thing {
   }
 
   get value() {
+    // An unobserved computed has no up-to-date cached value, so evaluate it
+    // directly. Reads inside an observation go through activation instead.
+    if (
+      this._compute &&
+      !tracked &&
+      !computations.has(this) &&
+      !this._completed &&
+      !this._error
+    ) {
+      return this._compute()
+    }
     // A computation can start reading a new dependency during an update.
     refreshComputation(computations.get(this))
     if (!this._completed && !this._error) {
@@ -359,5 +370,9 @@ function createObservation(fnOrThing, observer, computedThing) {
 }
 
 export function computed(fn) {
-  return new Thing(kSuspended, (thing) => createObservation(fn, thing, thing))
+  const thing = new Thing(kSuspended, (thing) =>
+    createObservation(fn, thing, thing),
+  )
+  thing._compute = fn
+  return thing
 }

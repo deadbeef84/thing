@@ -507,9 +507,10 @@ describe('computed', () => {
     assert.ok(c instanceof Thing)
   })
 
-  test('is suspended until observed', () => {
+  test('computes on demand when unobserved', () => {
     const c = computed(() => 6 * 7)
-    assert.equal(c.isSuspended, true)
+    assert.equal(c.value, 42)
+    assert.equal(c.isSuspended, false)
   })
 
   test('has the derived value once observed', () => {
