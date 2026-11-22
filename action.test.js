@@ -133,3 +133,54 @@ test('an action inside an observer is delivered in the same flush', (t) => {
 
   assert.deepEqual(seen, [[2, -2]])
 })
+
+test('a value set before completion in an action is delivered', (t) => {
+  const source = new Thing(1)
+  const seen = []
+  t.after(observe(source, {
+    next: (value) => seen.push(value),
+    complete: () => seen.push('done'),
+  }))
+
+  action(() => {
+    source.next(2)
+    source.complete()
+  })
+
+  assert.deepEqual(seen, [1, 2, 'done'])
+})
+
+test('a value set before completion in an action reaches computed observers', (t) => {
+  const source = new Thing(1)
+  const doubled = computed(() => source.value * 2)
+  const seen = []
+  t.after(observe(() => ({ doubled: doubled.value }), {
+    next: (value) => seen.push(value),
+    complete: () => seen.push('done'),
+  }))
+
+  action(() => {
+    source.next(2)
+    source.complete()
+  })
+
+  assert.deepEqual(seen, [{ doubled: 2 }, { doubled: 4 }, 'done'])
+})
+
+test('a value set before all dependencies complete in an action is delivered', (t) => {
+  const a = new Thing(1)
+  const b = new Thing()
+  const seen = []
+  t.after(observe(() => a.value + b.value, {
+    next: (value) => seen.push(value),
+    complete: () => seen.push('done'),
+  }))
+
+  action(() => {
+    b.next(2)
+    a.complete()
+    b.complete()
+  })
+
+  assert.deepEqual(seen, [3, 'done'])
+})

@@ -316,3 +316,30 @@ test('an unobserved read of a completed computed keeps its last value', () => {
   assert.deepEqual(seen, [2, 4, 'done'])
   assert.equal(doubled.value, 4)
 })
+
+test('completing without a value change does not re-emit the final value', (t) => {
+  const source = new Thing(1)
+  const seen = []
+  t.after(observe(() => ({ value: source.value }), {
+    next: (value) => seen.push(value),
+    complete: () => seen.push('done'),
+  }))
+
+  source.next(2)
+  source.complete()
+
+  assert.deepEqual(seen, [{ value: 1 }, { value: 2 }, 'done'])
+})
+
+test('a suspended observation that completes without a value emits nothing', (t) => {
+  const source = new Thing()
+  const seen = []
+  t.after(observe(source, {
+    next: (value) => seen.push(value),
+    complete: () => seen.push('done'),
+  }))
+
+  source.complete()
+
+  assert.deepEqual(seen, ['done'])
+})

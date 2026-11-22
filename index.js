@@ -75,13 +75,16 @@ function flushPending() {
   }
 }
 
-export function notifyChange(thing) {
+// valueChanged is false for notifications that only change a thing's terminal
+// state (complete/error), so observers can tell whether they have a new value.
+export function notifyChange(thing, valueChanged = true) {
   listeners.forEach((listener) => {
     if (listener.tracked.has(thing)) {
       const pending = listener.computedThing
         ? pendingComputations
         : pendingObservers
       pending.add(listener)
+      listener.valueChanged ||= valueChanged
     }
   })
   flushPending()
@@ -146,12 +149,12 @@ export class Thing {
 
   complete() {
     this._completed = true
-    notifyChange(this)
+    notifyChange(this, false)
   }
 
   error(e) {
     this._error = e
-    notifyChange(this)
+    notifyChange(this, false)
   }
 
   get value() {
@@ -289,10 +292,13 @@ function createObservation(fnOrThing, observer, computedThing) {
   const listener = {
     computedThing,
     tracked: new Set(),
+    valueChanged: false,
     callback: () => {
       if (disposed) {
         return
       }
+      const valueChanged = listener.valueChanged
+      listener.valueChanged = false
       const currentRevision = ++revision
       const oldTrackedValue = tracked
       const context = { things: new Set(), activate: [] }
@@ -341,9 +347,10 @@ function createObservation(fnOrThing, observer, computedThing) {
 
       // If there are no tracked things, we can consider the observation complete
       if (listener.tracked.size === 0) {
-        // Only emit next when there were also no previous deps (pure constant fn);
-        // if deps existed before they all completed, the value was already emitted.
-        if (result !== kSuspended && prevTracked.size === 0) {
+        // Emit the final value if it was never delivered: either this is a pure
+        // constant fn, or a dependency changed value before it completed and
+        // this observation did not run in between (e.g. batched or deferred).
+        if (result !== kSuspended && (prevTracked.size === 0 || valueChanged)) {
           observer.next?.(result)
         }
         observer.complete?.()
