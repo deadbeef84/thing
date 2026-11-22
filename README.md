@@ -117,3 +117,18 @@ Use this library if you want:
 ## Open questions
 
 - How does this relate to [signals](https://github.com/tc39/proposal-signals)?
+
+## Tests
+
+The tests use Node's built-in test runner, module hooks, and timer mocks (verified
+with Node 26.3.0). Install dependencies with `npm install` in the root and
+`npm install --prefix react` for the React tests, then run:
+
+```bash
+npm test
+npm run test:react
+```
+
+Core and adapter tests run without a Deepstream server; React tests use Happy DOM.
+The regression tests assert the intended behavior and currently fail for the
+unresolved review findings. Passing cases also protect the fixes already made.

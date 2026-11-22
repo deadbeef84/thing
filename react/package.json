@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "node --test --test-isolation=none *.test.js",
     "build": "rsbuild build",
     "dev": "rsbuild --open",
     "preview": "rsbuild preview"
@@ -16,6 +17,7 @@
   },
   "devDependencies": {
     "@rsbuild/core": "^2.0.9",
-    "@rsbuild/plugin-react": "^2.0.1"
+    "@rsbuild/plugin-react": "^2.0.1",
+    "happy-dom": "^20.14.5"
   }
 }
