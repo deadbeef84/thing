@@ -360,6 +360,93 @@ describe('Thing', () => {
 })
 
 describe('observe', () => {
+  describe('with notifySuspended', () => {
+    test('notifies an initial suspension, values, and later suspensions', () => {
+      const t = new Thing<number>()
+      const seen: Array<number | typeof kSuspended> = []
+      const dispose = observe(t, (v) => seen.push(v), { notifySuspended: true })
+      t.next(1)
+      t.next(kSuspended)
+      t.next(2)
+      dispose()
+      assert.deepEqual(seen, [kSuspended, 1, kSuspended, 2])
+    })
+
+    test('notifies a suspension once while it lasts', () => {
+      const a = new Thing<number>()
+      const b = new Thing<number>()
+      const seen: unknown[] = []
+      const dispose = observe(() => a.value + b.value, (v) => seen.push(v), {
+        notifySuspended: true,
+      })
+      a.next(1)
+      b.next(2)
+      dispose()
+      assert.deepEqual(seen, [kSuspended, 3])
+    })
+
+    test('notifies when a computed suspends', () => {
+      const a = new Thing(1)
+      const doubled = computed(() => a.value * 2)
+      const seen: unknown[] = []
+      const dispose = observe(doubled, { next: (v) => seen.push(v) }, {
+        notifySuspended: true,
+      })
+      a.next(kSuspended)
+      a.next(2)
+      dispose()
+      assert.deepEqual(seen, [2, kSuspended, 4])
+    })
+
+    test('redelivers an unchanged value after a suspension', () => {
+      const a = new Thing(1)
+      const gate = new Thing<boolean>(true)
+      const seen: unknown[] = []
+      const dispose = observe(
+        () => {
+          if (!gate.value) throw kSuspended
+          return a.value
+        },
+        (v) => seen.push(v),
+        { notifySuspended: true },
+      )
+      gate.next(false)
+      gate.next(true)
+      dispose()
+      assert.deepEqual(seen, [1, kSuspended, 1])
+    })
+
+    test('is off by default', () => {
+      const t = new Thing(1)
+      const seen: unknown[] = []
+      const dispose = observe(t, (v) => seen.push(v))
+      t.next(kSuspended)
+      t.next(2)
+      dispose()
+      assert.deepEqual(seen, [1, 2])
+    })
+
+    test('is accepted by subscribe', () => {
+      const t = new Thing<number>()
+      const seen: Array<number | typeof kSuspended> = []
+      const dispose = t.subscribe((v) => seen.push(v), { notifySuspended: true })
+      t.next(1)
+      t.next(kSuspended)
+      dispose()
+      assert.deepEqual(seen, [kSuspended, 1, kSuspended])
+    })
+
+    test('types next as receiving kSuspended only with the flag', () => {
+      const t = new Thing(1)
+      // @ts-expect-error: without the flag next only receives values
+      observe(t, (v: typeof kSuspended) => v)()
+      observe(t, (v: number | typeof kSuspended) => v, { notifySuspended: true })()
+      // @ts-expect-error: without the flag next only receives values
+      t.subscribe((v: typeof kSuspended) => v)()
+      t.subscribe((v: number | typeof kSuspended) => v, { notifySuspended: true })()
+    })
+  })
+
   describe('with a Thing', () => {
     test('calls next immediately with current value', () => {
       const t = new Thing(5)

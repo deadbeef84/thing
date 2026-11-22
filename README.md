@@ -104,6 +104,7 @@ observers reading several derived values see a consistent result.
 - `thing.error(e)` → put the thing into an error state
 - `computed(fn)` → derived reactive value (a `Thing`) that auto-updates when dependencies change
 - `observe(fnOrThing, observer)` → run reactively; re-runs when tracked dependencies change; returns a disposer
+- `observe(fnOrThing, observer, { notifySuspended: true })` (or `thing.subscribe(observer, { notifySuspended: true })`) → also calls `next(kSuspended)` when the observed value suspends (once per suspension)
 - `kSuspended` → symbol thrown (and caught) when a `Thing` has no value yet
 
 ## When to use it

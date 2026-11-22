@@ -302,8 +302,16 @@ export class Thing<T = unknown> {
     return this.promise.then(onFulfilled, onRejected)
   }
 
-  subscribe(observer: ObserverOrNext<T>): Disposer {
-    return observe(this, observer)
+  subscribe(
+    observer: ObserverOrNext<T | Suspended>,
+    options: ObserveOptions & { notifySuspended: true },
+  ): Disposer
+  subscribe(observer: ObserverOrNext<T>, options?: ObserveOptions): Disposer
+  subscribe(
+    observer: ObserverOrNext<T | Suspended>,
+    options?: ObserveOptions,
+  ): Disposer {
+    return observe<T>(this, observer as ObserverOrNext<T>, options)
   }
 
   [Symbol.asyncIterator](): ThingIterator<T> {
@@ -369,30 +377,57 @@ export class Thing<T = unknown> {
   }
 }
 
+export interface ObserveOptions {
+  // Also call next with kSuspended when the observed value suspends, once per
+  // suspension, so the observer can tell its last value is no longer current.
+  notifySuspended?: boolean
+}
+
+export function observe<T>(
+  fnOrThing: Thing<T> | (() => T),
+  observer: ObserverOrNext<NoInfer<T> | Suspended>,
+  options: ObserveOptions & { notifySuspended: true },
+): Disposer
 export function observe<T>(
   fnOrThing: Thing<T> | (() => T),
   observer: ObserverOrNext<T>,
+  options?: ObserveOptions,
+): Disposer
+export function observe<T>(
+  fnOrThing: Thing<T> | (() => T),
+  observer: ObserverOrNext<T | Suspended>,
+  options?: ObserveOptions,
 ): Disposer {
-  return createObservation(fnOrThing, observer)
+  return createObservation<T>(
+    fnOrThing,
+    observer,
+    undefined,
+    options?.notifySuspended ?? false,
+  )
 }
 
 function createObservation<T>(
   fnOrThing: Thing<T> | (() => T),
-  observerOrNext: ObserverOrNext<T>,
+  observerOrNext: ObserverOrNext<T> | ObserverOrNext<T | Suspended>,
   computedThing?: Thing<T>,
+  notifySuspended = false,
 ): Disposer {
-  const observer: Observer<T> =
+  // With notifySuspended, next also receives kSuspended.
+  const observer = (
     typeof observerOrNext === 'function'
       ? {
           next: observerOrNext,
-          error: (e) => {
+          error: (e: unknown) => {
             throw e
           },
         }
       : observerOrNext
+  ) as Observer<T | Suspended>
 
   let disposed = false
   let revision = 0
+  // Whether the observer's last notification was kSuspended.
+  let suspendedNotified = false
   const listener: Listener = {
     computedThing,
     tracked: new Set(),
@@ -490,8 +525,17 @@ function createObservation<T>(
         return
       }
 
-      // A rerun caused only by a dependency completing has nothing new to emit.
-      if (result !== kSuspended && (currentRevision === 1 || valueChanged)) {
+      if (result === kSuspended) {
+        if (notifySuspended && !suspendedNotified) {
+          suspendedNotified = true
+          observer.next?.(kSuspended)
+        }
+        return
+      }
+      // A rerun caused only by a dependency completing has nothing new to
+      // emit, unless the observer was last told the value is suspended.
+      if (currentRevision === 1 || valueChanged || suspendedNotified) {
+        suspendedNotified = false
         observer.next?.(result)
       }
     },
