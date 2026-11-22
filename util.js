@@ -36,24 +36,45 @@ export function pipe(...fns) {
   return current
 }
 
+// A generator can only be read once, so one reader serves every subscription
+// over the thing's lifetime instead of each subscription reading separately.
 export function fromAsyncGenerator(gen) {
-  const thing = new Thing(kSuspended, () => {
-    let cancelled = false
-    ;(async () => {
-      try {
-        for await (const value of gen) {
-          if (cancelled) {
-            break
-          }
-          thing.next(value)
+  let observed = false
+  let reading = false
+
+  const read = async () => {
+    reading = true
+    try {
+      while (true) {
+        const { value, done } = await gen.next()
+        if (done) {
+          thing.complete()
+          return
         }
-        thing.complete()
-      } catch (e) {
-        thing.error(e)
+        thing.next(value)
+        if (!observed) {
+          // Nobody resubscribed while this value was pending: close the
+          // generator to release its resources. It cannot resume, so the
+          // thing completes with this value.
+          await gen.return()
+          thing.complete()
+          return
+        }
       }
-    })()
+    } catch (e) {
+      thing.error(e)
+    } finally {
+      reading = false
+    }
+  }
+
+  const thing = new Thing(kSuspended, () => {
+    observed = true
+    if (!reading) {
+      read()
+    }
     return () => {
-      cancelled = true
+      observed = false
     }
   })
   return thing
@@ -80,14 +101,29 @@ export function operator(fn) {
     destination.complete = () => thing.complete()
     destination.error = (e) => thing.error(e)
     let next = fn(destination)
+    // Timed operators (e.g. lodash debounce/throttle) return a function with
+    // flush() and cancel() for calls that are still pending.
+    const pending = next
     if (typeof next === 'function') {
       next = {
         next,
-        complete: () => thing.complete(),
-        error: (e) => thing.error(e),
+        complete: () => {
+          // Deliver a pending trailing call before completing.
+          pending.flush?.()
+          thing.complete()
+        },
+        error: (e) => {
+          pending.cancel?.()
+          thing.error(e)
+        },
       }
     }
-    return observe(source, next)
+    const dispose = observe(source, next)
+    return () => {
+      dispose()
+      // A pending call from this subscription must not publish into a later one.
+      pending.cancel?.()
+    }
   })
   return (source_) => {
     source = source_
