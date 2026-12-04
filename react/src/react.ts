@@ -1,5 +1,4 @@
 import React from 'react'
-import type { DependencyList } from 'react'
 import { kSuspended, Thing } from '@deadbeef84/thing'
 import { pipe } from '@deadbeef84/thing/util.ts'
 import type { Operator } from '@deadbeef84/thing/util.ts'
@@ -103,84 +102,67 @@ const pipeSteps: (
   ...steps: Array<Thing<any> | ((source: Thing<any>) => unknown)>
 ) => Thing<unknown> = pipe
 
-// pipe(...steps), memoized on deps (the last argument).
-export function useExpression<A>(
-  source: Source<A>,
-  deps: DependencyList,
-): Thing<A>
+// pipe(...steps), created once on mount: later steps are ignored, so pass
+// changing values in as things (see useValueAsThing).
+export function useExpression<A>(source: Source<A>): Thing<A>
 export function useExpression<A, B>(
   source: Source<A>,
   op1: Operator<A, B>,
-  deps: DependencyList,
 ): Thing<B>
 export function useExpression<A, B, C>(
   source: Source<A>,
   op1: Operator<A, B>,
   op2: Operator<B, C>,
-  deps: DependencyList,
 ): Thing<C>
 export function useExpression<A, B, C, D>(
   source: Source<A>,
   op1: Operator<A, B>,
   op2: Operator<B, C>,
   op3: Operator<C, D>,
-  deps: DependencyList,
 ): Thing<D>
 export function useExpression(...args: unknown[]): Thing<unknown>
 export function useExpression(...args: unknown[]): Thing<unknown> {
-  const deps = args.pop() as DependencyList
   const steps = args as Parameters<typeof pipeSteps>
-  return React.useMemo(() => pipeSteps(...steps), deps)
+  const [thing] = React.useState(() => pipeSteps(...steps))
+  return thing
 }
 
-export function useThing<A>(
-  source: Source<A>,
-  deps: DependencyList,
-): ComputedState<A>
+export function useThing<A>(source: Source<A>): ComputedState<A>
 export function useThing<A, B>(
   source: Source<A>,
   op1: Operator<A, B>,
-  deps: DependencyList,
 ): ComputedState<B>
 export function useThing<A, B, C>(
   source: Source<A>,
   op1: Operator<A, B>,
   op2: Operator<B, C>,
-  deps: DependencyList,
 ): ComputedState<C>
 export function useThing<A, B, C, D>(
   source: Source<A>,
   op1: Operator<A, B>,
   op2: Operator<B, C>,
   op3: Operator<C, D>,
-  deps: DependencyList,
 ): ComputedState<D>
 export function useThing(...args: unknown[]): ComputedState<unknown>
 export function useThing(...args: unknown[]): ComputedState<unknown> {
   return useComputed(useExpression(...args))
 }
 
-export function useThingSuspend<A>(
-  source: Source<A>,
-  deps: DependencyList,
-): A | undefined
+export function useThingSuspend<A>(source: Source<A>): A | undefined
 export function useThingSuspend<A, B>(
   source: Source<A>,
   op1: Operator<A, B>,
-  deps: DependencyList,
 ): B | undefined
 export function useThingSuspend<A, B, C>(
   source: Source<A>,
   op1: Operator<A, B>,
   op2: Operator<B, C>,
-  deps: DependencyList,
 ): C | undefined
 export function useThingSuspend<A, B, C, D>(
   source: Source<A>,
   op1: Operator<A, B>,
   op2: Operator<B, C>,
   op3: Operator<C, D>,
-  deps: DependencyList,
 ): D | undefined
 export function useThingSuspend(...args: unknown[]): unknown
 export function useThingSuspend(...args: unknown[]): unknown {
@@ -191,7 +173,7 @@ export function useThingState<T>(
   initialValue: T,
 ): [T | undefined, (value: T) => void, Thing<T>] {
   const [thing] = React.useState(() => new Thing(initialValue))
-  const value = useThing(() => thing.value, [thing]).value
+  const value = useThing(thing).value
   return [value, thing.next.bind(thing), thing]
 }
 

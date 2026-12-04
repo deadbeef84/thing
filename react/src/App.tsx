@@ -1,7 +1,11 @@
-import React, { Suspense, use } from 'react'
+import { Suspense, useState } from 'react'
 import './App.css'
 import makeDeepstream from '@deadbeef84/thing/deepstream.ts'
-import { useThing, useThingState, useThingSuspend } from './react'
+import {
+  useThing,
+  useThingSuspend,
+  useValueAsThing,
+} from './react'
 import { action } from '@deadbeef84/thing'
 import { debounce } from '@deadbeef84/thing/util.ts'
 
@@ -17,6 +21,9 @@ const ds = deepstream(
     },
   },
 )
+ds.on('error', (error) => {
+  console.error('Deepstream error:', error)
+})
 
 ds.login(
   {
@@ -47,15 +54,10 @@ function getSearch(query: string): string[] {
 }
 
 const Users = ({ query }: { query: string }) => {
-  const isLoading = undefined, assets = useThingSuspend(
-    () => getSearch(query),
-    [query],
+  const assets = useThingSuspend(
+    useValueAsThing(query),
+    (query) => getSearch(query.value),
   )
-
-  // const { value: assets = [], isLoading } = useThing(
-  //   () => getSearch(query),
-  //   [query],
-  // )
 
   return (
     <ul>
@@ -67,8 +69,11 @@ const Users = ({ query }: { query: string }) => {
 }
 
 const App = () => {
-  const [search, setSearch, searchThing] = useThingState('')
-  const { value: debounced = '' } = useThing(searchThing, debounce(1000), [searchThing])
+  const [search, setSearch] = useState('')
+  const { value: debounced = '', isLoading } = useThing(
+    useValueAsThing(search),
+    debounce(400),
+  )
 
   return (
     <div className="content">
@@ -79,8 +84,10 @@ const App = () => {
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
-      <div>{search} / {debounced}</div>
-      <Suspense fallback={<div>Loading...</div>}>
+      <div>
+        {search} / {debounced} {isLoading ? 'Loading...' : ''}
+      </div>
+      <Suspense fallback={<div style={{ color: 'red' }}>Loading...</div>}>
         <Users query={debounced} />
       </Suspense>
     </div>
