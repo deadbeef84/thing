@@ -1,8 +1,35 @@
 import React, { Suspense, use } from 'react'
 import './App.css'
-import { getRecord } from '@deadbeef84/thing/deepstream.ts'
+import makeDeepstream from '@deadbeef84/thing/deepstream.ts'
 import { useThing, useThingState, useThingSuspend } from './react'
+import { action } from '@deadbeef84/thing'
 import { debounce } from '@deadbeef84/thing/util.ts'
+
+import deepstream from '@nxtedition/deepstream.io-client-js'
+
+const ds = deepstream(
+  typeof process === 'undefined'
+    ? 'wss://localhost:4430/deepstream'
+    : 'ws://localhost:6020/deepstream',
+  {
+    schedule: (cb) => {
+      action(cb)
+    },
+  },
+)
+
+ds.login(
+  {
+    type: 'basic',
+    username: 'nxt',
+    password: 'nxt',
+  },
+  (success) => {
+    console.log('logged in', success)
+  },
+)
+
+const { getRecord } = makeDeepstream(ds)
 
 function getSearch(query: string): string[] {
   const search = {

@@ -1,25 +1,12 @@
 import assert from 'node:assert/strict'
-import { registerHooks } from 'node:module'
 import { test } from 'node:test'
 import { kSuspended, observe } from './index.ts'
-import { State, records, publish } from './test-support/deepstream-client.ts'
+import makeDeepstream from './deepstream.ts'
+import { State, records, publish, client } from './test-support/deepstream-client.ts'
 
-// The adapter normally connects at import time. Redirect that one import so
-// these tests never open a connection or depend on a running Deepstream server.
-const hooks = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier === '@nxtedition/deepstream.io-client-js') {
-      return nextResolve(new URL('./test-support/deepstream-client.ts', import.meta.url).href, context)
-    }
-    return nextResolve(specifier, context)
-  },
-})
-let Record: typeof import('./deepstream.ts').Record
-try {
-  ;({ Record } = await import('./deepstream.ts'))
-} finally {
-  hooks.deregister()
-}
+// The fake client exercises the real Record implementation without opening a
+// connection or depending on a running Deepstream server.
+const { Record } = makeDeepstream(client)
 
 test('a Record can unsubscribe and resubscribe without losing updates or references', (t) => {
   const thing = new Record('resubscribe')

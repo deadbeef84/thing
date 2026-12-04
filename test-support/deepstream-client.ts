@@ -1,4 +1,4 @@
-import type { DsRecord } from '@nxtedition/deepstream.io-client-js'
+import type { DeepstreamClient, DsRecord } from '@nxtedition/deepstream.io-client-js'
 
 // The client's Record, plus the internals that publish() drives directly.
 interface NativeRecordInstance extends DsRecord<unknown> {
@@ -31,8 +31,8 @@ const handler = {
   _client: { emit: () => {} },
 }
 
-const client = {
-  login: () => {},
+// Only the parts of the client that deepstream.ts uses.
+export const client = {
   record: {
     ...State,
     getRecord(name: string) {
@@ -44,7 +44,7 @@ const client = {
       return record.ref()
     },
   },
-}
+} as unknown as DeepstreamClient
 
 export function publish(
   record: NativeRecordInstance,
@@ -60,4 +60,3 @@ export function publish(
   record._emitUpdate()
 }
 
-export default () => client
