@@ -221,6 +221,10 @@ export class Thing<T = unknown> {
   }
 
   next(value: T | Suspended): void {
+    if (this._value === kSuspended && value === kSuspended) {
+      return
+    }
+    this._promise = undefined
     this._value = value
     notifyChange(this)
   }
