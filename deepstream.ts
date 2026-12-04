@@ -1,7 +1,14 @@
-import type { DsRecord, DeepstreamClient } from '@nxtedition/deepstream.io-client-js'
+import type { DsRecord, DeepstreamClient, RpcMethodDef } from '@nxtedition/deepstream.io-client-js'
 import { kSuspended, notifyChange, reportObserved, Thing } from './index.ts'
 
-export default function (ds: DeepstreamClient) {
+// The data type of the record named Name, the same lookup the client uses:
+// unknown for names that match no key (or key pattern) in the Records table.
+type Lookup<Table, Name> = Name extends keyof Table ? Table[Name] : unknown
+
+export default function <
+  Records extends Record<string, unknown>,
+  RpcMethods extends Record<string, RpcMethodDef>,
+>(ds: DeepstreamClient<Records, RpcMethods>) {
   // The opaque value passed to record.subscribe() is the Record to update.
   function onUpdate(record: DsRecord<any>, opaque: unknown): void {
     const thing = opaque as Record<unknown>
@@ -77,12 +84,30 @@ export default function (ds: DeepstreamClient) {
     }
   }
 
-  function getRecord<T = unknown>(
-    recordName: string,
-    state: number = ds.record.SERVER,
-  ): Record<T> {
-    return new Record<T>(recordName, state)
+  // A constructor can't declare its own type parameters, so the exported class
+  // is typed with a construct signature that infers T from the record name.
+  interface RecordConstructor {
+    new <Name extends string, T = Lookup<Records, Name>>(
+      name: Name,
+      state?: number,
+    ): Record<T>
+    readonly prototype: Record<any>
   }
 
-  return { Record, getRecord }
+  const cache = new Map<string, Record<any>>()
+
+  function getRecord<Name extends string, T = Lookup<Records, Name>>(
+    recordName: Name,
+    state: number = ds.record.SERVER,
+  ): Record<T> {
+    const key = `${recordName}:${state}`
+    let record = cache.get(key)
+    if (!record) {
+      record = new Record<T>(recordName, state)
+      cache.set(key, record)
+    }
+    return record
+  }
+
+  return { Record: Record as RecordConstructor, getRecord }
 }

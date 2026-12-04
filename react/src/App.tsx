@@ -11,7 +11,16 @@ import { debounce } from '@deadbeef84/thing/util.ts'
 
 import deepstream from '@nxtedition/deepstream.io-client-js'
 
-const ds = deepstream(
+interface Domains {
+  ':asset.title?': { value: string },
+  ':search?': { hits: string[] }
+}
+
+type Records = {
+  [Domain in keyof Domains as `${string}${Domain}`]: Domains[Domain]
+}
+
+const ds = deepstream<Records, {}>(
   typeof process === 'undefined'
     ? 'wss://localhost:4430/deepstream'
     : 'ws://localhost:6020/deepstream',
@@ -44,12 +53,12 @@ function getSearch(query: string): string[] {
     query,
     count: 10,
   }
-  const { hits } = getRecord<{ hits: string[] }>(
+  const { hits } = getRecord(
     `${JSON.stringify(search)}:search?`,
-    4,
+    ds.record.PROVIDER,
   ).data
   return hits
-    .map((id) => getRecord<{ value?: string }>(`${id}:asset.title?`))
+    .map((id) => getRecord(`${id}:asset.title?`))
     .map((asset) => asset.data.value ?? 'Untitled')
 }
 
