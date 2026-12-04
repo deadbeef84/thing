@@ -148,22 +148,22 @@ export function useThing(...args: unknown[]): ComputedState<unknown> {
   return useComputed(useExpression(...args))
 }
 
-export function useThingSuspend<A>(source: Source<A>): A | undefined
+export function useThingSuspend<A>(source: Source<A>): A
 export function useThingSuspend<A, B>(
   source: Source<A>,
   op1: Operator<A, B>,
-): B | undefined
+): B
 export function useThingSuspend<A, B, C>(
   source: Source<A>,
   op1: Operator<A, B>,
   op2: Operator<B, C>,
-): C | undefined
+): C
 export function useThingSuspend<A, B, C, D>(
   source: Source<A>,
   op1: Operator<A, B>,
   op2: Operator<B, C>,
   op3: Operator<C, D>,
-): D | undefined
+): D
 export function useThingSuspend(...args: unknown[]): unknown
 export function useThingSuspend(...args: unknown[]): unknown {
   return useComputed(useExpression(...args), true).value

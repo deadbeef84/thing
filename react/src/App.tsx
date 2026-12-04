@@ -1,18 +1,14 @@
 import { Suspense, useState } from 'react'
 import './App.css'
 import makeDeepstream from '@deadbeef84/thing/deepstream.ts'
-import {
-  useThing,
-  useThingSuspend,
-  useValueAsThing,
-} from './react'
+import { useThing, useThingSuspend, useValueAsThing } from './react'
 import { action } from '@deadbeef84/thing'
 import { debounce } from '@deadbeef84/thing/util.ts'
 
 import deepstream from '@nxtedition/deepstream.io-client-js'
 
 interface Domains {
-  ':asset.title?': { value: string },
+  ':asset.title?': { value: string }
   ':search?': { hits: string[] }
 }
 
@@ -63,14 +59,13 @@ function getSearch(query: string): string[] {
 }
 
 const Users = ({ query }: { query: string }) => {
-  const assets = useThingSuspend(
-    useValueAsThing(query),
-    (query) => getSearch(query.value),
+  const assets = useThingSuspend(useValueAsThing(query), (query) =>
+    getSearch(query.value),
   )
 
   return (
     <ul>
-      {assets?.map((title, index) => (
+      {assets.map((title, index) => (
         <li key={index}>{title}</li>
       ))}
     </ul>
