@@ -15,7 +15,7 @@ test('synchronous values propagate through functions and computed chains', () =>
   const dispose = observe(() => doubled.value + 1, {
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
-  })
+  }).unsubscribe
   dispose()
   assert.deepEqual(seen, [3, 5, 'done'])
 })
@@ -34,7 +34,7 @@ for (const terminal of ['complete', 'error'] as const) {
       next: (value) => seen.push(value),
       error: (error) => seen.push(error),
       complete: () => seen.push('done'),
-    })
+    }).unsubscribe
     assert.equal(cleanups, 1)
     dispose()
     dispose()
@@ -55,7 +55,7 @@ test('switching dependencies activates a synchronous source and releases it', ()
   const seen: unknown[] = []
   const dispose = observe(() => (enabled.value ? source.value : 0), (value) => {
     seen.push(value)
-  })
+  }).unsubscribe
   enabled.next(true)
   enabled.next(false)
   assert.equal(cleanups, 1)
@@ -69,7 +69,7 @@ test('fromRx delivers every synchronous value and completion', () => {
   const dispose = fromRx(of(1, 2, 3)).subscribe({
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
-  })
+  }).unsubscribe
   dispose()
   assert.deepEqual(seen, [1, 2, 3, 'done'])
 })

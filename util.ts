@@ -9,18 +9,18 @@ export type Operator<A, B> = (source: Thing<A>) => B
 
 export function firstValueFrom<T>(fnOrThing: Thing<T> | (() => T)): Promise<T> {
   return new Promise((resolve, reject) => {
-    const dispose = observe(fnOrThing, {
+    const subscription = observe(fnOrThing, {
       next: (value) => {
         resolve(value)
-        queueMicrotask(() => dispose())
+        queueMicrotask(() => subscription.unsubscribe())
       },
       error: (e) => {
         reject(e)
-        queueMicrotask(() => dispose())
+        queueMicrotask(() => subscription.unsubscribe())
       },
       complete: () => {
         reject(new Error('Observable completed without emitting a value'))
-        queueMicrotask(() => dispose())
+        queueMicrotask(() => subscription.unsubscribe())
       },
     })
   })
@@ -194,14 +194,14 @@ export function operator<A, B>(
 
     const observer: Observer<A> =
       typeof result === 'function' ? { next: result } : result
-    const dispose = observe(source!, {
+    const subscription = observe(source!, {
       next: (value) => observer.next?.(value),
       complete: () =>
         observer.complete ? observer.complete() : destination.complete(),
       error: (e) => (observer.error ? observer.error(e) : destination.error(e)),
     })
     return () => {
-      dispose()
+      subscription.unsubscribe()
       close()
     }
   })

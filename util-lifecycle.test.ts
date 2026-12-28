@@ -14,7 +14,7 @@ test('an error cancels a pending debounced value', (t) => {
   t.after(output.subscribe({
     next: (value) => seen.push(value),
     error: (error) => seen.push(error),
-  }))
+  }).unsubscribe)
 
   source.next(1)
   source.error(failure)
@@ -31,7 +31,7 @@ test('throttle completes without repeating a value that was already emitted', (t
   t.after(output.subscribe({
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
-  }))
+  }).unsubscribe)
 
   source.next(1)
   source.complete()
@@ -54,7 +54,7 @@ test('a generator is closed when nobody resubscribes before its next value', asy
     }
   }
   const source = fromAsyncGenerator(generate())
-  const dispose = source.subscribe(() => {})
+  const dispose = source.subscribe(() => {}).unsubscribe
   await nextTurn()
   dispose()
 
@@ -81,7 +81,7 @@ test('a generator error reaches the subscriber', async (t) => {
   t.after(source.subscribe({
     next: (value) => seen.push(value),
     error: (error) => seen.push(error),
-  }))
+  }).unsubscribe)
 
   await nextTurn()
 

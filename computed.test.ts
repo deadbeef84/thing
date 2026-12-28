@@ -9,7 +9,7 @@ test('the README graph emits only settled values for each update', (t) => {
   const subtotal = computed(() => price.value * quantity.value)
   const total = computed(() => subtotal.value * (1 - discount.value))
   const seen: unknown[] = []
-  t.after(observe(() => [subtotal.value, total.value], (value) => seen.push(value)))
+  t.after(observe(() => [subtotal.value, total.value], (value) => seen.push(value)).unsubscribe)
   seen.length = 0
 
   quantity.next(3)
@@ -37,7 +37,7 @@ for (const reversed of [false, true]) {
     t.after(observe(checked, {
       next: (value) => seen.push(value),
       error: (error) => errors.push(error),
-    }))
+    }).unsubscribe)
     seen.length = 0
 
     source.next(2)
@@ -56,7 +56,7 @@ test('consumers reading a source and its computation see a consistent pair', (t)
     const value = source.value
     assert.equal(doubled.value, value * 2)
     return value
-  }, (value) => seen.push(value)))
+  }, (value) => seen.push(value)).unsubscribe)
   seen.length = 0
 
   source.next(2)
@@ -81,8 +81,8 @@ test('new computed dependencies are refreshed before a conditional read', (t) =>
   t.after(observe(checked, {
     next: (value) => seen.push(value),
     error: (error) => errors.push(error),
-  }))
-  t.after(observe(branch, () => {}))
+  }).unsubscribe)
+  t.after(observe(branch, () => {}).unsubscribe)
   seen.length = 0
 
   source.next(1)
@@ -99,9 +99,9 @@ test('observer writes settle computations before the next consumer runs', (t) =>
     if (value === 1) {
       source.next(2)
     }
-  }))
+  }).unsubscribe)
   const seen: unknown[] = []
-  t.after(observe(() => [source.value, doubled.value], (value) => seen.push(value)))
+  t.after(observe(() => [source.value, doubled.value], (value) => seen.push(value)).unsubscribe)
   seen.length = 0
 
   source.next(1)
@@ -118,10 +118,10 @@ test('disposing a queued consumer prevents its notification and releases sources
     if (value === 1) {
       disposeOther()
     }
-  })
+  }).unsubscribe
   t.after(disposeFirst)
   const seen: unknown[] = []
-  disposeOther = observe(doubled, (value) => seen.push(value))
+  disposeOther = observe(doubled, (value) => seen.push(value)).unsubscribe
   t.after(disposeOther)
   seen.length = 0
 
@@ -140,9 +140,9 @@ test('a throwing consumer does not prevent propagation or poison later updates',
     if (value === 1) {
       throw error
     }
-  }))
+  }).unsubscribe)
   const seen: unknown[] = []
-  t.after(observe(doubled, (value) => seen.push(value)))
+  t.after(observe(doubled, (value) => seen.push(value)).unsubscribe)
   seen.length = 0
 
   assert.throws(() => source.next(1), (caught) => caught === error)
@@ -168,7 +168,7 @@ for (const terminal of ['complete', 'error'] as const) {
       next: (value) => seen.push(value),
       error: (error) => seen.push(error),
       complete: () => seen.push('done'),
-    }))
+    }).unsubscribe)
 
     assert.deepEqual(seen, [])
     source.next(1)
@@ -189,7 +189,7 @@ test('a computed is not evaluated before it is observed', (t) => {
   })
 
   assert.equal(runs, 0)
-  t.after(observe(doubled, () => {}))
+  t.after(observe(doubled, () => {}).unsubscribe)
   assert.equal(runs, 1)
 })
 
@@ -197,7 +197,7 @@ test('observing a computed emits its initial value once', (t) => {
   const source = new Thing(3)
   const doubled = computed(() => source.value * 2)
   const seen: unknown[] = []
-  t.after(observe(doubled, (value) => seen.push(value)))
+  t.after(observe(doubled, (value) => seen.push(value)).unsubscribe)
 
   assert.deepEqual(seen, [6])
 })
@@ -212,7 +212,7 @@ test('observing several computeds emits the initial value once', (t) => {
   t.after(observe(
     () => ({ subtotal: subtotal.value, total: total.value }),
     (value) => seen.push(value),
-  ))
+  ).unsubscribe)
 
   assert.deepEqual(seen, [{ subtotal: 200, total: 180 }])
 })
@@ -226,7 +226,7 @@ test('observing a chain of computeds emits the initial value once', (t) => {
   t.after(observe(
     () => [source.value, a.value, b.value, c.value],
     (value) => seen.push(value),
-  ))
+  ).unsubscribe)
 
   assert.deepEqual(seen, [[1, 2, 4, 6]])
 
@@ -292,7 +292,7 @@ test('an unobserved read of an observed computed uses its cached value', (t) => 
     runs++
     return source.value * 2
   })
-  t.after(observe(doubled, () => {}))
+  t.after(observe(doubled, () => {}).unsubscribe)
   runs = 0
 
   assert.equal(doubled.value, 2)
@@ -323,7 +323,7 @@ test('completing without a value change does not re-emit the final value', (t) =
   t.after(observe(() => ({ value: source.value }), {
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
-  }))
+  }).unsubscribe)
 
   source.next(2)
   source.complete()
@@ -337,7 +337,7 @@ test('a suspended observation that completes without a value emits nothing', (t)
   t.after(observe(source, {
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
-  }))
+  }).unsubscribe)
 
   source.complete()
 
@@ -352,7 +352,7 @@ test('a dependency completing does not re-emit an unchanged value', (t) => {
   t.after(observe(() => ({ sum: sum.value }), {
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
-  }))
+  }).unsubscribe)
 
   a.next(3)
   a.complete()
@@ -368,7 +368,7 @@ test('a computed suspends when it switches to a suspended dependency', (t) => {
   const pending = new Thing()
   const selected = computed(() => selectReady.value ? ready.value : pending.value)
   const seen: unknown[] = []
-  t.after(observe(selected, (value) => seen.push(value)))
+  t.after(observe(selected, (value) => seen.push(value)).unsubscribe)
 
   selectReady.next(false)
 
@@ -390,7 +390,7 @@ test('suspension propagates through a chain of computeds', (t) => {
   t.after(observe(
     () => quad.isSuspended ? 'loading' : quad.value,
     (value) => seen.push(value),
-  ))
+  ).unsubscribe)
 
   source.next(kSuspended)
   source.next(3)
@@ -401,13 +401,13 @@ test('suspension propagates through a chain of computeds', (t) => {
 test('a resubscribed computed does not emit a value from before it was idle', (t) => {
   const source = new Thing(1)
   const doubled = computed(() => source.value * 2)
-  const dispose = observe(doubled, () => {})
+  const dispose = observe(doubled, () => {}).unsubscribe
   t.after(dispose)
   dispose()
   source.next(5)
 
   const seen: unknown[] = []
-  t.after(observe(doubled, (value) => seen.push(value)))
+  t.after(observe(doubled, (value) => seen.push(value)).unsubscribe)
 
   assert.deepEqual(seen, [10])
 })
@@ -423,7 +423,7 @@ test('a diamond resubscribed after an idle update stays consistent', (t) => {
     return a + b
   })
   const errors: unknown[] = []
-  const dispose = observe(checked, { error: (error) => errors.push(error) })
+  const dispose = observe(checked, { error: (error) => errors.push(error) }).unsubscribe
   t.after(dispose)
   dispose()
   source.next(2)
@@ -432,7 +432,7 @@ test('a diamond resubscribed after an idle update stays consistent', (t) => {
   t.after(observe(checked, {
     next: (value) => seen.push(value),
     error: (error) => errors.push(error),
-  }))
+  }).unsubscribe)
   source.next(3)
 
   assert.deepEqual(errors, [])
@@ -442,7 +442,7 @@ test('a diamond resubscribed after an idle update stays consistent', (t) => {
 test('a completed computed keeps its value after its last observer leaves', () => {
   const source = new Thing(1)
   const doubled = computed(() => source.value * 2)
-  const dispose = observe(doubled, () => {})
+  const dispose = observe(doubled, () => {}).unsubscribe
 
   source.complete()
   dispose()

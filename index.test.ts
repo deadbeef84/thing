@@ -83,7 +83,7 @@ describe('Thing', () => {
         next: (v) => seen.push(v),
         error: (e) => seen.push(e),
         complete: () => seen.push('done'),
-      })
+      }).unsubscribe
       dispose()
       assert.deepEqual(seen, [1])
     })
@@ -98,7 +98,7 @@ describe('Thing', () => {
         next: (v) => seen.push(v),
         error: (e) => seen.push(e),
         complete: () => seen.push('done'),
-      })
+      }).unsubscribe
       dispose()
       assert.deepEqual(seen, [1, 2])
     })
@@ -114,7 +114,7 @@ describe('Thing', () => {
         next: (v) => seen.push(v),
         error: (e) => seen.push(e),
         complete: () => seen.push('done'),
-      })
+      }).unsubscribe
       dispose()
       assert.deepEqual(seen, [1, 2, 'done'])
     })
@@ -131,7 +131,7 @@ describe('Thing', () => {
         next: (v) => seen.push(v),
         error: (e) => seen.push(e),
         complete: () => seen.push('done'),
-      })
+      }).unsubscribe
       dispose()
       assert.deepEqual(seen, [1, 2, e])
     })
@@ -165,7 +165,7 @@ describe('Thing', () => {
     test('notifies observers', () => {
       const t = new Thing(1)
       const seen: unknown[] = []
-      const dispose = observe(t, { next: (v) => seen.push(v) })
+      const dispose = observe(t, { next: (v) => seen.push(v) }).unsubscribe
       t.next(2)
       t.next(3)
       dispose()
@@ -191,7 +191,7 @@ describe('Thing', () => {
     test('notifies observers with complete', () => {
       const t = new Thing(1)
       let completed = false
-      const dispose = observe(t, { next: () => {}, complete: () => { completed = true } })
+      const dispose = observe(t, { next: () => {}, complete: () => { completed = true } }).unsubscribe
       t.complete()
       dispose()
       assert.equal(completed, true)
@@ -223,7 +223,7 @@ describe('Thing', () => {
     test('notifies observers with error callback', () => {
       const t = new Thing(1)
       let caught
-      const dispose = observe(t, { next: () => {}, error: (e) => { caught = e } })
+      const dispose = observe(t, { next: () => {}, error: (e) => { caught = e } }).unsubscribe
       const err = new Error('oops')
       t.error(err)
       dispose()
@@ -277,7 +277,7 @@ describe('Thing', () => {
     test('is shorthand for observe(thing, observer)', () => {
       const t = new Thing(1)
       const seen: unknown[] = []
-      const dispose = t.subscribe({ next: (v) => seen.push(v) })
+      const dispose = t.subscribe({ next: (v) => seen.push(v) }).unsubscribe
       t.next(2)
       dispose()
       assert.deepEqual(seen, [1, 2])
@@ -364,7 +364,7 @@ describe('observe', () => {
     test('notifies an initial suspension, values, and later suspensions', () => {
       const t = new Thing<number>()
       const seen: Array<number | typeof kSuspended> = []
-      const dispose = observe(t, (v) => seen.push(v), { notifySuspended: true })
+      const dispose = observe(t, (v) => seen.push(v), { notifySuspended: true }).unsubscribe
       t.next(1)
       t.next(kSuspended)
       t.next(2)
@@ -378,7 +378,7 @@ describe('observe', () => {
       const seen: unknown[] = []
       const dispose = observe(() => a.value + b.value, (v) => seen.push(v), {
         notifySuspended: true,
-      })
+      }).unsubscribe
       a.next(1)
       b.next(2)
       dispose()
@@ -391,7 +391,7 @@ describe('observe', () => {
       const seen: unknown[] = []
       const dispose = observe(doubled, { next: (v) => seen.push(v) }, {
         notifySuspended: true,
-      })
+      }).unsubscribe
       a.next(kSuspended)
       a.next(2)
       dispose()
@@ -409,7 +409,7 @@ describe('observe', () => {
         },
         (v) => seen.push(v),
         { notifySuspended: true },
-      )
+      ).unsubscribe
       gate.next(false)
       gate.next(true)
       dispose()
@@ -419,7 +419,7 @@ describe('observe', () => {
     test('is off by default', () => {
       const t = new Thing(1)
       const seen: unknown[] = []
-      const dispose = observe(t, (v) => seen.push(v))
+      const dispose = observe(t, (v) => seen.push(v)).unsubscribe
       t.next(kSuspended)
       t.next(2)
       dispose()
@@ -429,7 +429,7 @@ describe('observe', () => {
     test('is accepted by subscribe', () => {
       const t = new Thing<number>()
       const seen: Array<number | typeof kSuspended> = []
-      const dispose = t.subscribe((v) => seen.push(v), { notifySuspended: true })
+      const dispose = t.subscribe((v) => seen.push(v), { notifySuspended: true }).unsubscribe
       t.next(1)
       t.next(kSuspended)
       dispose()
@@ -439,11 +439,11 @@ describe('observe', () => {
     test('types next as receiving kSuspended only with the flag', () => {
       const t = new Thing(1)
       // @ts-expect-error: without the flag next only receives values
-      observe(t, (v: typeof kSuspended) => v)()
-      observe(t, (v: number | typeof kSuspended) => v, { notifySuspended: true })()
+      observe(t, (v: typeof kSuspended) => v).unsubscribe()
+      observe(t, (v: number | typeof kSuspended) => v, { notifySuspended: true }).unsubscribe()
       // @ts-expect-error: without the flag next only receives values
-      t.subscribe((v: typeof kSuspended) => v)()
-      t.subscribe((v: number | typeof kSuspended) => v, { notifySuspended: true })()
+      t.subscribe((v: typeof kSuspended) => v).unsubscribe()
+      t.subscribe((v: number | typeof kSuspended) => v, { notifySuspended: true }).unsubscribe()
     })
   })
 
@@ -451,7 +451,7 @@ describe('observe', () => {
     test('calls next immediately with current value', () => {
       const t = new Thing(5)
       const seen: unknown[] = []
-      const dispose = observe(t, { next: (v) => seen.push(v) })
+      const dispose = observe(t, { next: (v) => seen.push(v) }).unsubscribe
       dispose()
       assert.deepEqual(seen, [5])
     })
@@ -459,7 +459,7 @@ describe('observe', () => {
     test('does not call next when Thing is suspended', () => {
       const t = new Thing()
       const seen: unknown[] = []
-      const dispose = observe(t, { next: (v) => seen.push(v) })
+      const dispose = observe(t, { next: (v) => seen.push(v) }).unsubscribe
       dispose()
       assert.deepEqual(seen, [])
     })
@@ -467,7 +467,7 @@ describe('observe', () => {
     test('calls next on each update', () => {
       const t = new Thing(1)
       const seen: unknown[] = []
-      const dispose = observe(t, { next: (v) => seen.push(v) })
+      const dispose = observe(t, { next: (v) => seen.push(v) }).unsubscribe
       t.next(2)
       t.next(3)
       dispose()
@@ -477,7 +477,7 @@ describe('observe', () => {
     test('calls error callback on thing.error()', () => {
       const t = new Thing(1)
       let caught
-      const dispose = observe(t, { next: () => {}, error: (e) => { caught = e } })
+      const dispose = observe(t, { next: () => {}, error: (e) => { caught = e } }).unsubscribe
       const err = new Error('test')
       t.error(err)
       dispose()
@@ -487,7 +487,7 @@ describe('observe', () => {
     test('calls complete callback on thing.complete()', () => {
       const t = new Thing(1)
       let done = false
-      const dispose = observe(t, { next: () => {}, complete: () => { done = true } })
+      const dispose = observe(t, { next: () => {}, complete: () => { done = true } }).unsubscribe
       t.complete()
       dispose()
       assert.equal(done, true)
@@ -496,7 +496,7 @@ describe('observe', () => {
     test('disposer stops notifications', () => {
       const t = new Thing(1)
       const seen: unknown[] = []
-      const dispose = observe(t, { next: (v) => seen.push(v) })
+      const dispose = observe(t, { next: (v) => seen.push(v) }).unsubscribe
       t.next(2)
       dispose()
       t.next(3)
@@ -508,7 +508,7 @@ describe('observe', () => {
     test('runs immediately and tracks dependencies', () => {
       const t = new Thing(10)
       const seen: unknown[] = []
-      const dispose = observe(() => t.value, { next: (v) => seen.push(v) })
+      const dispose = observe(() => t.value, { next: (v) => seen.push(v) }).unsubscribe
       dispose()
       assert.deepEqual(seen, [10])
     })
@@ -516,7 +516,7 @@ describe('observe', () => {
     test('re-runs when tracked dependency changes', () => {
       const t = new Thing(1)
       const seen: unknown[] = []
-      const dispose = observe(() => t.value * 2, { next: (v) => seen.push(v) })
+      const dispose = observe(() => t.value * 2, { next: (v) => seen.push(v) }).unsubscribe
       t.next(2)
       t.next(3)
       dispose()
@@ -526,7 +526,7 @@ describe('observe', () => {
     test('calls complete when function has no tracked dependencies', () => {
       let done = false
       const seen: unknown[] = []
-      const dispose = observe(() => 42, { next: (v) => seen.push(v), complete: () => { done = true } })
+      const dispose = observe(() => 42, { next: (v) => seen.push(v), complete: () => { done = true } }).unsubscribe
       dispose()
       assert.deepEqual(seen, [42])
       assert.equal(done, true)
@@ -539,7 +539,7 @@ describe('observe', () => {
       const dispose = observe(
         () => { throw err },
         { error: (e) => { caught = e } }
-      )
+      ).unsubscribe
       // the initial run triggers the error
       dispose()
       assert.equal(caught, err)
@@ -548,7 +548,7 @@ describe('observe', () => {
     test('does not call next when function throws kSuspended', () => {
       const t = new Thing()
       const seen: unknown[] = []
-      const dispose = observe(() => t.value, { next: (v) => seen.push(v) })
+      const dispose = observe(() => t.value, { next: (v) => seen.push(v) }).unsubscribe
       dispose()
       assert.deepEqual(seen, [])
     })
@@ -556,7 +556,7 @@ describe('observe', () => {
     test('function shorthand: observer can be a function', () => {
       const t = new Thing(5)
       const seen: unknown[] = []
-      const dispose = observe(t, (v) => seen.push(v))
+      const dispose = observe(t, (v) => seen.push(v)).unsubscribe
       t.next(6)
       dispose()
       assert.deepEqual(seen, [5, 6])
@@ -566,7 +566,7 @@ describe('observe', () => {
       const a = new Thing(1)
       const b = new Thing(2)
       const seen: unknown[] = []
-      const dispose = observe(() => a.value + b.value, { next: (v) => seen.push(v) })
+      const dispose = observe(() => a.value + b.value, { next: (v) => seen.push(v) }).unsubscribe
       a.next(10)
       b.next(20)
       dispose()
@@ -578,7 +578,7 @@ describe('observe', () => {
       const b = new Thing(2)
       let done = false
       const seen: unknown[] = []
-      const dispose = observe(() => a.value + b.value, { next: (v) => seen.push(v), complete: () => { done = true } })
+      const dispose = observe(() => a.value + b.value, { next: (v) => seen.push(v), complete: () => { done = true } }).unsubscribe
       a.complete()
       b.complete()
       dispose()
@@ -605,7 +605,7 @@ describe('computed', () => {
     let value
     const dispose = observe(() => {
       value = c.value
-    }, () => {})
+    }, () => {}).unsubscribe
     dispose()
     assert.equal(value, 42)
   })
@@ -614,7 +614,7 @@ describe('computed', () => {
     const t = new Thing(2)
     const c = computed(() => t.value * 3)
     const seen: unknown[] = []
-    const dispose = observe(c, { next: (v) => seen.push(v) })
+    const dispose = observe(c, { next: (v) => seen.push(v) }).unsubscribe
     t.next(4)
     t.next(5)
     dispose()
@@ -631,7 +631,7 @@ describe('computed', () => {
     const t = new Thing<number>()
     const c = computed(() => t.value + 1)
     const seen: unknown[] = []
-    const dispose = observe(c, { next: (v) => seen.push(v) })
+    const dispose = observe(c, { next: (v) => seen.push(v) }).unsubscribe
     t.next(9)
     dispose()
     assert.deepEqual(seen, [10])
@@ -642,7 +642,7 @@ describe('computed', () => {
     const double = computed(() => t.value * 2)
     const quad = computed(() => double.value * 2)
     const seen: unknown[] = []
-    const dispose = observe(quad, { next: (v) => seen.push(v) })
+    const dispose = observe(quad, { next: (v) => seen.push(v) }).unsubscribe
     t.next(3)
     dispose()
     assert.deepEqual(seen, [4, 12])
@@ -654,7 +654,7 @@ describe('onBecomeObserved / onBecomeUnobserved', () => {
     let became = false
     const t = new Thing(kSuspended, () => { became = true })
     assert.equal(became, false)
-    const dispose = observe(t, { next: () => {} })
+    const dispose = observe(t, { next: () => {} }).unsubscribe
     assert.equal(became, true)
     dispose()
   })
@@ -662,7 +662,7 @@ describe('onBecomeObserved / onBecomeUnobserved', () => {
   test('onBecomeUnobserved is called when last observer disposes', () => {
     let unobserved = false
     const t = new Thing(kSuspended, () => () => { unobserved = true })
-    const dispose = observe(t, { next: () => {} })
+    const dispose = observe(t, { next: () => {} }).unsubscribe
     assert.equal(unobserved, false)
     dispose()
     assert.equal(unobserved, true)
@@ -671,8 +671,8 @@ describe('onBecomeObserved / onBecomeUnobserved', () => {
   test('onBecomeObserved not called again for a second observer', () => {
     let callCount = 0
     const t = new Thing(1, () => { callCount++ })
-    const d1 = observe(t, { next: () => {} })
-    const d2 = observe(t, { next: () => {} })
+    const d1 = observe(t, { next: () => {} }).unsubscribe
+    const d2 = observe(t, { next: () => {} }).unsubscribe
     assert.equal(callCount, 1)
     d1()
     d2()
@@ -681,8 +681,8 @@ describe('onBecomeObserved / onBecomeUnobserved', () => {
   test('onBecomeUnobserved not called until all observers are gone', () => {
     let unobservedCount = 0
     const t = new Thing(1, () => () => { unobservedCount++ })
-    const d1 = observe(t, { next: () => {} })
-    const d2 = observe(t, { next: () => {} })
+    const d1 = observe(t, { next: () => {} }).unsubscribe
+    const d2 = observe(t, { next: () => {} }).unsubscribe
     d1()
     assert.equal(unobservedCount, 0)
     d2()
@@ -697,7 +697,7 @@ describe('notifyChange', () => {
     const dispose = observe(() => {
       reportObserved(t)
       return t.value
-    }, { next: (v) => seen.push(v) })
+    }, { next: (v) => seen.push(v) }).unsubscribe
     t.value = 99
     notifyChange(t)
     dispose()
@@ -721,7 +721,7 @@ describe('error values', () => {
     const dispose = observe(doubled, {
       next: (v) => seen.push(['next', v]),
       error: (e) => seen.push(['error', e]),
-    })
+    }).unsubscribe
     source.error(undefined)
     dispose()
     assert.deepEqual(seen, [['next', 2], ['error', undefined]])

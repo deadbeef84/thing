@@ -20,7 +20,7 @@ test('transformRx take(1) delivers its value before completion', (t) => {
   t.after(output.subscribe({
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
-  }))
+  }).unsubscribe)
 
   source.next(42)
 
@@ -37,7 +37,7 @@ test('an operator can emit and complete in the same callback', (t) => {
   t.after(output.subscribe({
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
-  }))
+  }).unsubscribe)
 
   source.next(42)
 
@@ -55,7 +55,7 @@ test('an operator disposes its observer once when its output completes', (t) => 
   const unsubscribe = output.subscribe({
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
-  })
+  }).unsubscribe
   t.after(unsubscribe)
 
   source.next(1)
@@ -73,7 +73,7 @@ test('an operator disposes its observer when its last observer leaves', (t) => {
     next: destination,
     [Symbol.dispose]: () => disposed++,
   })))
-  const unsubscribe = output.subscribe(() => {})
+  const unsubscribe = output.subscribe(() => {}).unsubscribe
   t.after(unsubscribe)
 
   assert.equal(disposed, 0)
@@ -88,12 +88,12 @@ test('a stale operator destination cannot publish into a new subscription', (t) 
     destinations.push(destination)
     return destination
   }))
-  const unsubscribe = output.subscribe(() => {})
+  const unsubscribe = output.subscribe(() => {}).unsubscribe
   t.after(unsubscribe)
   unsubscribe()
 
   const seen: unknown[] = []
-  t.after(output.subscribe((value) => seen.push(value)))
+  t.after(output.subscribe((value) => seen.push(value)).unsubscribe)
   destinations[0]('stale')
 
   assert.deepEqual(seen, ['initial'])
@@ -128,7 +128,7 @@ for (const [name, createOperator, expected] of timedOperators) {
     t.after(output.subscribe({
       next: (value) => seen.push(value),
       complete: () => seen.push('done'),
-    }))
+    }).unsubscribe)
 
     source.next(1)
     t.mock.timers.tick(25)
@@ -144,14 +144,14 @@ test('disposing debounce cancels emissions from the old subscription', (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 })
   const source = new Thing('old')
   const output = pipe(source, debounce(100))
-  const dispose = output.subscribe(() => {})
+  const dispose = output.subscribe(() => {}).unsubscribe
   t.after(dispose)
   t.mock.timers.tick(50)
   dispose()
   source.next('new')
 
   const seen: unknown[] = []
-  t.after(output.subscribe((value) => seen.push(value)))
+  t.after(output.subscribe((value) => seen.push(value)).unsubscribe)
   t.mock.timers.tick(50)
 
   assert.deepEqual(seen, [], 'the old subscription must not publish into the new one')
@@ -163,7 +163,7 @@ test('disposing throttle cancels its old trailing emission', (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 })
   const source = new Thing('initial')
   const output = pipe(source, throttle(100))
-  const dispose = output.subscribe(() => {})
+  const dispose = output.subscribe(() => {}).unsubscribe
   t.after(dispose)
   source.next('old')
   t.mock.timers.tick(50)
@@ -171,7 +171,7 @@ test('disposing throttle cancels its old trailing emission', (t) => {
   source.next('new')
 
   const seen: unknown[] = []
-  t.after(output.subscribe((value) => seen.push(value)))
+  t.after(output.subscribe((value) => seen.push(value)).unsubscribe)
   assert.equal(seen.at(-1), 'new')
   seen.length = 0
   t.mock.timers.tick(50)
@@ -194,13 +194,13 @@ test('a cancelled generator subscription cannot complete an active subscription'
   }
   const generator = generate()
   const source = fromAsyncGenerator(generator)
-  const disposeFirst = source.subscribe(() => {})
+  const disposeFirst = source.subscribe(() => {}).unsubscribe
   disposeFirst()
   const seen: unknown[] = []
   const disposeSecond = source.subscribe({
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
-  })
+  }).unsubscribe
   t.after(async () => {
     disposeFirst()
     disposeSecond()

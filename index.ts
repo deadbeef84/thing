@@ -1,7 +1,9 @@
 export const kSuspended: unique symbol = Symbol('suspended')
 export type Suspended = typeof kSuspended
 
-export type Disposer = () => void
+export interface Subscription {
+  unsubscribe(): void
+}
 
 export interface Observer<T> {
   next?: (value: T) => void
@@ -286,10 +288,10 @@ export class Thing<T = unknown> {
   // without one.
   get promise(): Promise<T | undefined> {
     this._promise ??= new Promise<T | undefined>((resolve, reject) => {
-      const disposer = observe(() => this.value, {
+      const subscription = observe(() => this.value, {
         next: (value) => {
           resolve(value)
-          queueMicrotask(() => disposer())
+          queueMicrotask(() => subscription.unsubscribe())
         },
         error: reject,
         complete: () => resolve(undefined),
@@ -309,12 +311,12 @@ export class Thing<T = unknown> {
   subscribe(
     observer: ObserverOrNext<T | Suspended>,
     options: ObserveOptions & { notifySuspended: true },
-  ): Disposer
-  subscribe(observer: ObserverOrNext<T>, options?: ObserveOptions): Disposer
+  ): Subscription
+  subscribe(observer: ObserverOrNext<T>, options?: ObserveOptions): Subscription
   subscribe(
     observer: ObserverOrNext<T | Suspended>,
     options?: ObserveOptions,
-  ): Disposer {
+  ): Subscription {
     return observe<T>(this, observer as ObserverOrNext<T>, options)
   }
 
@@ -350,7 +352,7 @@ export class Thing<T = unknown> {
       }
     }
 
-    const dispose = observe(this, {
+    const subscription = observe(this, {
       next: (value) => push({ value, done: false }),
       error: (e) => push({ value: e, done: true, error: true }),
       complete: () => push(kDone),
@@ -369,7 +371,7 @@ export class Thing<T = unknown> {
         return read.promise
       },
       return: () => {
-        dispose()
+        subscription.unsubscribe()
         finished = true
         buffered.length = 0
         for (const read of waiting.splice(0)) {
@@ -391,17 +393,17 @@ export function observe<T>(
   fnOrThing: Thing<T> | (() => T),
   observer: ObserverOrNext<NoInfer<T> | Suspended>,
   options: ObserveOptions & { notifySuspended: true },
-): Disposer
+): Subscription
 export function observe<T>(
   fnOrThing: Thing<T> | (() => T),
   observer: ObserverOrNext<T>,
   options?: ObserveOptions,
-): Disposer
+): Subscription
 export function observe<T>(
   fnOrThing: Thing<T> | (() => T),
   observer: ObserverOrNext<T | Suspended>,
   options?: ObserveOptions,
-): Disposer {
+): Subscription {
   return createObservation<T>(
     fnOrThing,
     observer,
@@ -415,7 +417,7 @@ function createObservation<T>(
   observerOrNext: ObserverOrNext<T> | ObserverOrNext<T | Suspended>,
   computedThing?: Thing<T>,
   notifySuspended = false,
-): Disposer {
+): Subscription {
   // With notifySuspended, next also receives kSuspended.
   const observer = (
     typeof observerOrNext === 'function'
@@ -572,14 +574,14 @@ function createObservation<T>(
     disposer()
     throw e
   }
-  return disposer
+  return { unsubscribe: disposer }
 }
 
 export function computed<T>(fn: () => T): Thing<T> {
   const thing: Thing<T> = new Thing<T>(kSuspended, (thing) => {
-    const dispose = createObservation(fn, thing, thing)
+    const subscription = createObservation(fn, thing, thing)
     return () => {
-      dispose()
+      subscription.unsubscribe()
       // Sources can change while nobody observes this computed, so its cached
       // value would be stale on the next activation. A completed computed
       // keeps its final value, since that can no longer change.

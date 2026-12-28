@@ -12,7 +12,7 @@ test('observers see all updates in an action at once', (t) => {
   t.after(observe(
     () => [subtotal.value, total.value],
     (value) => seen.push(value),
-  ))
+  ).unsubscribe)
 
   action(() => {
     price.next(90)
@@ -26,7 +26,7 @@ test('observers see all updates in an action at once', (t) => {
 test('observers are not notified until the action exits', (t) => {
   const source = new Thing(1)
   const seen: unknown[] = []
-  t.after(observe(source, (value) => seen.push(value)))
+  t.after(observe(source, (value) => seen.push(value)).unsubscribe)
 
   action(() => {
     source.next(2)
@@ -41,7 +41,7 @@ test('observers are not notified until the action exits', (t) => {
 test('nested actions notify only when the outermost action exits', (t) => {
   const source = new Thing(1)
   const seen: unknown[] = []
-  t.after(observe(source, (value) => seen.push(value)))
+  t.after(observe(source, (value) => seen.push(value)).unsubscribe)
 
   action(() => {
     action(() => source.next(2))
@@ -60,7 +60,7 @@ test('reads inside an action see the latest values', (t) => {
   const source = new Thing(1)
   const observed = computed(() => source.value * 2)
   const unobserved = computed(() => source.value * 3)
-  t.after(observe(observed, () => {}))
+  t.after(observe(observed, () => {}).unsubscribe)
 
   const read = action(() => {
     source.next(5)
@@ -73,7 +73,7 @@ test('reads inside an action see the latest values', (t) => {
 test('an action flushes its updates and rethrows when its function throws', (t) => {
   const source = new Thing(1)
   const seen: unknown[] = []
-  t.after(observe(source, (value) => seen.push(value)))
+  t.after(observe(source, (value) => seen.push(value)).unsubscribe)
   const failure = new Error('action failed')
 
   assert.throws(
@@ -97,7 +97,7 @@ test('reads inside an action do not subscribe the enclosing observer', (t) => {
     runs++
     trigger.value
     action(() => other.value)
-  }, () => {}))
+  }, () => {}).unsubscribe)
 
   other.next('b')
   assert.equal(runs, 1)
@@ -124,9 +124,9 @@ test('an action inside an observer is delivered in the same flush', (t) => {
       left.next(value)
       right.next(-value)
     })
-  }))
+  }).unsubscribe)
   const seen: unknown[] = []
-  t.after(observe(() => [left.value, right.value], (value) => seen.push(value)))
+  t.after(observe(() => [left.value, right.value], (value) => seen.push(value)).unsubscribe)
   seen.length = 0
 
   source.next(2)
@@ -140,7 +140,7 @@ test('a value set before completion in an action is delivered', (t) => {
   t.after(observe(source, {
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
-  }))
+  }).unsubscribe)
 
   action(() => {
     source.next(2)
@@ -157,7 +157,7 @@ test('a value set before completion in an action reaches computed observers', (t
   t.after(observe(() => ({ doubled: doubled.value }), {
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
-  }))
+  }).unsubscribe)
 
   action(() => {
     source.next(2)
@@ -174,7 +174,7 @@ test('a value set before all dependencies complete in an action is delivered', (
   t.after(observe(() => a.value + b.value, {
     next: (value) => seen.push(value),
     complete: () => seen.push('done'),
-  }))
+  }).unsubscribe)
 
   action(() => {
     b.next(2)

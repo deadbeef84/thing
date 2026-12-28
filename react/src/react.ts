@@ -53,12 +53,12 @@ function createStore<T>(thing: Thing<T>) {
       }
       // notifySuspended: also update when the thing suspends, not only when
       // it has a value.
-      const dispose = thing.subscribe(
+      const subscription = thing.subscribe(
         { next: update, error: update, complete: update },
         { notifySuspended: true },
       )
       return () => {
-        dispose()
+        subscription.unsubscribe()
         // Unsubscribed, the cached snapshot would go stale.
         snapshot = undefined
       }
